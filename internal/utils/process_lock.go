@@ -3,8 +3,10 @@ package utils
 import (
 	"context"
 	"errors"
+	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -24,7 +26,8 @@ func GetLockedPaths(basePath string) (map[string]bool, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), lsofTimeout)
 	defer cancel()
 
-	args := []string{"-nP", "-F", "n"}
+	// Other targets read the same directories during a scan, so skip our own process.
+	args := []string{"-nP", "-p", "^" + strconv.Itoa(os.Getpid()), "-F", "n"}
 	cmd := execCommandContext(ctx, "lsof", args...)
 	output, err := cmd.CombinedOutput()
 	if ctx.Err() != nil {

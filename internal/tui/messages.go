@@ -1,6 +1,9 @@
 package tui
 
-import "github.com/2ykwang/mac-cleanup-go/internal/types"
+import (
+	"github.com/2ykwang/mac-cleanup-go/internal/target"
+	"github.com/2ykwang/mac-cleanup-go/internal/types"
+)
 
 // View state
 type View int
@@ -25,7 +28,15 @@ const (
 
 // Messages
 type (
-	scanResultMsg    struct{ result *types.ScanResult }
+	targetCheckedMsg struct {
+		scanID    int
+		target    target.Target
+		available bool
+	}
+	scanResultMsg struct {
+		scanID int
+		result *types.ScanResult
+	}
 	cleanDoneMsg     struct{ report *types.Report }
 	cleanProgressMsg struct {
 		categoryName string

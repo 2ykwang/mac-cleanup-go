@@ -1,10 +1,12 @@
 package target
 
 import (
+	"context"
 	"os/exec"
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -95,7 +97,7 @@ func TestBrewTarget_GetBrewCachePath_CachesConcurrentResolution(t *testing.T) {
 
 func TestBrewTarget_GetBrewCachePath_CommandFailureIsCached(t *testing.T) {
 	calls := newTestBrewCommand(t, "")
-	execCommand = func(string, ...string) *exec.Cmd {
+	execCommandContext = func(context.Context, string, ...string) *exec.Cmd {
 		*calls++
 		return exec.Command("/bin/sh", "-c", "exit 1")
 	}
@@ -160,4 +162,20 @@ func TestBrewTarget_Clean_RejectsUnscannedPaths(t *testing.T) {
 	assert.Len(t, result.Errors, len(items))
 	assert.Zero(t, result.CleanedItems)
 	assert.DirExists(t, root)
+}
+
+func TestBrewTarget_GetBrewCachePath_GivesUp_WhenChildKeepsOutputOpen(t *testing.T) {
+	newTestBrewCommand(t, "")
+	original := brewCacheTimeout
+	t.Cleanup(func() { brewCacheTimeout = original })
+	brewCacheTimeout = 50 * time.Millisecond
+	execCommandContext = func(ctx context.Context, _ string, _ ...string) *exec.Cmd {
+		return exec.CommandContext(ctx, "/bin/sh", "-c", "/bin/sleep 5 & wait")
+	}
+	start := time.Now()
+
+	path := NewBrewTarget(types.Category{ID: "homebrew"}).getBrewCachePath()
+
+	assert.Empty(t, path)
+	assert.Less(t, time.Since(start), 3*time.Second)
 }

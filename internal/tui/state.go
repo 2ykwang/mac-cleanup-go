@@ -38,6 +38,7 @@ type selectionState struct {
 	selectedOrder []string
 	excluded      map[string]map[string]bool // categoryID -> itemPath -> excluded
 	cursor        int
+	cursorTouched bool // the user moved the cursor or selected a row
 }
 
 type layoutState struct {
@@ -53,9 +54,10 @@ type layoutState struct {
 }
 
 type scanState struct {
+	scanID            int // current scan; answers from an earlier one are ignored
 	scanCompleted     int
 	scanTotal         int
-	scanRegistered    int
+	scanUnchecked     int // targets whose availability check is still running
 	scanning          bool
 	spinner           spinner.Model
 	scanDoneIDs       map[string]bool

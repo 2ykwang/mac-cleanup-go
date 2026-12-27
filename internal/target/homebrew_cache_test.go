@@ -1,6 +1,7 @@
 package target
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,10 +18,10 @@ func newTestBrewCommand(t *testing.T, output string) *int {
 	bin := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(bin, "brew"), []byte("#!/bin/sh\nexit 0\n"), 0o755))
 	t.Setenv("PATH", bin)
-	original := execCommand
-	t.Cleanup(func() { execCommand = original })
+	original := execCommandContext
+	t.Cleanup(func() { execCommandContext = original })
 	calls := new(int)
-	execCommand = func(name string, args ...string) *exec.Cmd {
+	execCommandContext = func(_ context.Context, name string, args ...string) *exec.Cmd {
 		assert.Equal(t, "brew", name)
 		assert.Equal(t, []string{"--cache"}, args)
 		*calls++
@@ -92,6 +93,39 @@ func TestBrewTarget_CleanNeverRunsBrewCleanup(t *testing.T) {
 	assert.Empty(t, result.Errors)
 	assert.Equal(t, 1, result.CleanedItems)
 	assert.Equal(t, 1, *calls)
+}
+
+func newTestFailingBrewCaches(t *testing.T, name string) *Registry {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("HOMEBREW_CACHE", "")
+	caches := filepath.Join(home, "Library", "Caches")
+	newTestCacheFile(t, filepath.Join(caches, name, "data"))
+	newTestBrewCommand(t, "")
+	execCommandContext = func(context.Context, string, ...string) *exec.Cmd {
+		return exec.Command("/bin/sh", "-c", "exit 1")
+	}
+	return newTestCacheRegistry(t, caches)
+}
+
+func TestDefaultRegistry_BrewFailure_OffersNoHomebrewCache(t *testing.T) {
+	registry := newTestFailingBrewCaches(t, "Homebrew")
+
+	system := newTestScanCache(t, registry, "system-cache")
+	brew := newTestScanCache(t, registry, "homebrew")
+
+	assert.Empty(t, system.Items)
+	assert.Empty(t, brew.Items)
+}
+
+func TestDefaultRegistry_BrewFailure_SkipsCustomHomebrewCache(t *testing.T) {
+	registry := newTestFailingBrewCaches(t, "BrewCustom")
+	t.Setenv("HOMEBREW_CACHE", filepath.Join(os.Getenv("HOME"), "Library", "Caches", "BrewCustom")+"/")
+
+	system := newTestScanCache(t, registry, "system-cache")
+
+	assert.Empty(t, system.Items)
 }
 
 func TestDefaultRegistry_AbsentBrewPreservesSystemCaches(t *testing.T) {

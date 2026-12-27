@@ -1,6 +1,7 @@
 package target
 
 import (
+	"context"
 	"os/exec"
 	"strings"
 	"testing"
@@ -15,13 +16,15 @@ func TestDockerVolumesTarget_Scan_NamedAndAnonymousVolumesOnly(t *testing.T) {
 	anonymous := strings.Repeat("a", 64)
 	verbose := `{"Images":[{"ID":"sha256:img1","Size":"1GB"}],"Containers":[{"Names":"db","Mounts":"postgres-data"}],"Volumes":[{"Name":"postgres-data","Size":"2GB"},{"Name":"` + anonymous + `","Size":"1GB"}]}`
 	defer stubDockerScan(t, verbose, `{"Type":"Build Cache","Reclaimable":"1GB"}`)()
-	original := execCommand
+	original := execCommandContext
 	var calls [][]string
-	execCommand = func(name string, args ...string) *exec.Cmd {
-		calls = append(calls, append([]string{name}, args...))
-		return original(name, args...)
+	execCommandContext = func(ctx context.Context, name string, args ...string) *exec.Cmd {
+		if args[0] != "version" {
+			calls = append(calls, append([]string{name}, args...))
+		}
+		return original(ctx, name, args...)
 	}
-	defer func() { execCommand = original }()
+	defer func() { execCommandContext = original }()
 	s := NewDockerVolumesTarget(types.Category{ID: "docker-volumes"})
 
 	result, err := s.Scan()

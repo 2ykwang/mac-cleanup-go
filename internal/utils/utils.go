@@ -1,6 +1,7 @@
 package utils
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -11,7 +12,6 @@ import (
 	"time"
 
 	"github.com/2ykwang/mac-cleanup-go/internal/logger"
-	"golang.org/x/sys/unix"
 )
 
 var (
@@ -144,6 +144,19 @@ type SizeOption func(*sizeOpts)
 
 type sizeOpts struct {
 	ignoreNames map[string]bool
+	cutoff      time.Time
+}
+
+var ErrModifiedSince = errors.New("modified since cutoff")
+
+// WithModifiedBefore makes GetDirStats fail with ErrModifiedSince once anything
+// it dates is at or after cutoff, instead of measuring a tree the caller drops.
+func WithModifiedBefore(cutoff time.Time) SizeOption {
+	return func(o *sizeOpts) { o.cutoff = cutoff }
+}
+
+func (o sizeOpts) tooRecent(modified time.Time) bool {
+	return !o.cutoff.IsZero() && !modified.Before(o.cutoff)
 }
 
 // WithIgnoreNames excludes files whose basename matches any of the given names
@@ -203,146 +216,12 @@ func getDirStats(path string, collectNewest bool, opts ...SizeOption) (DirStats,
 		return stats, nil
 	}
 
-	dirWorkers := DefaultWorkers()
-	if dirWorkers < 2 {
-		return getDirStatsSequential(path, cfg, collectNewest, stats)
+	walk := &dirWalk{opts: cfg, newest: collectNewest, stats: stats}
+	dirPoolFor(path).run(walk, path)
+	if cfg.tooRecent(walk.stats.ModifiedAt) {
+		return DirStats{}, ErrModifiedSince
 	}
-
-	var (
-		mu      sync.Mutex
-		cond    = sync.NewCond(&mu)
-		queue   = []string{path}
-		pending = 1
-		done    = false
-	)
-
-	var wg sync.WaitGroup
-	wg.Add(dirWorkers)
-	for i := 0; i < dirWorkers; i++ {
-		go func() {
-			defer wg.Done()
-			for {
-				mu.Lock()
-				for len(queue) == 0 && !done {
-					cond.Wait()
-				}
-				if done {
-					mu.Unlock()
-					return
-				}
-
-				last := len(queue) - 1
-				dir := queue[last]
-				queue = queue[:last]
-				mu.Unlock()
-
-				var (
-					local   DirStats
-					subDirs []string
-				)
-
-				dirFile, err := os.Open(dir)
-				if err != nil {
-					logger.Debug("GetDirSizeWithCount open failed", "path", dir, "error", err)
-				} else {
-					entries, err := dirFile.ReadDir(-1)
-					if err != nil {
-						logger.Debug("GetDirSizeWithCount readdir failed", "path", dir, "error", err)
-					} else {
-						dirPrefix := dir
-						if dirPrefix == "" {
-							dirPrefix = string(os.PathSeparator)
-						} else if dirPrefix[len(dirPrefix)-1] != os.PathSeparator {
-							dirPrefix += string(os.PathSeparator)
-						}
-						dirFD := int(dirFile.Fd())
-						statErrs := 0
-
-						for _, entry := range entries {
-							entryName := entry.Name()
-							entryType := entry.Type()
-							// Do not follow symlinked directories to avoid cycles or surprises.
-							if entryType.IsDir() && entryType&os.ModeSymlink == 0 {
-								entryPath := dirPrefix + entryName
-								subDirs = append(subDirs, entryPath)
-								continue
-							}
-
-							ignored := cfg.ignoreNames[entryName]
-							if ignored && !collectNewest {
-								continue
-							}
-
-							var stat unix.Stat_t
-							if err := unix.Fstatat(dirFD, entryName, &stat, unix.AT_SYMLINK_NOFOLLOW); err != nil {
-								statErrs++
-								continue
-							}
-							if stat.Mode&unix.S_IFMT == unix.S_IFDIR {
-								entryPath := dirPrefix + entryName
-								subDirs = append(subDirs, entryPath)
-								continue
-							}
-							if collectNewest {
-								local.updateNewest(time.Unix(stat.Mtim.Sec, stat.Mtim.Nsec))
-							}
-							if !ignored {
-								local.Size += stat.Size
-								local.FileCount++
-							}
-						}
-						if statErrs != 0 {
-							logger.Debug("GetDirSizeWithCount stat skipped", "path", dir, "errors", statErrs)
-						}
-					}
-					_ = dirFile.Close()
-				}
-
-				mu.Lock()
-				stats.Size += local.Size
-				stats.FileCount += local.FileCount
-				if collectNewest {
-					stats.updateNewest(local.ModifiedAt)
-				}
-				if len(subDirs) > 0 {
-					queue = append(queue, subDirs...)
-					pending += len(subDirs)
-					cond.Broadcast()
-				}
-				pending--
-				if pending == 0 {
-					done = true
-					cond.Broadcast()
-				}
-				mu.Unlock()
-			}
-		}()
-	}
-
-	wg.Wait()
-	return stats, nil
-}
-
-func getDirStatsSequential(path string, cfg sizeOpts, collectNewest bool, stats DirStats) (DirStats, error) {
-	err := filepath.Walk(path, func(walkPath string, info os.FileInfo, err error) error {
-		if err != nil {
-			logger.Debug("getDirStatsSequential walk error", "path", walkPath, "error", err)
-			return nil
-		}
-		if info.IsDir() {
-			return nil
-		}
-		if collectNewest {
-			stats.updateNewest(info.ModTime())
-		}
-		if cfg.ignoreNames[info.Name()] {
-			return nil
-		}
-		stats.Size += info.Size()
-		stats.FileCount++
-		return nil
-	})
-	return stats, err
+	return walk.stats, nil
 }
 
 func GetDirSize(path string) (int64, error) {

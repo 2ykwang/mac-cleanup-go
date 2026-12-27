@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"cmp"
+	"slices"
 	"sort"
 	"time"
 
@@ -10,51 +12,78 @@ import (
 
 	"github.com/2ykwang/mac-cleanup-go/internal/logger"
 	"github.com/2ykwang/mac-cleanup-go/internal/styles"
-	"github.com/2ykwang/mac-cleanup-go/internal/target"
 	"github.com/2ykwang/mac-cleanup-go/internal/types"
 	"github.com/2ykwang/mac-cleanup-go/internal/utils"
 )
 
+// startScan checks every target in the background and scans each one as soon as
+// it proves available, so one slow check can't hold up the screen or the rest.
 func (m *Model) startScan() tea.Cmd {
-	m.scanRegistered = len(m.registry.All())
-	scanners := m.registry.Available()
-	m.scanTotal = len(scanners)
+	targets := m.registry.All()
+	m.scanID++
+	scanID := m.scanID
+	m.scanUnchecked = len(targets)
+	m.scanTotal = 0
 	m.scanCompleted = 0
-	m.dockerUnreachable = m.detectDockerUnreachable(scanners)
+	m.dockerUnreachable = false
 	clear(m.scanDoneIDs)
+	m.results = m.results[:0]
+	m.resultMap = make(map[string]*types.ScanResult)
 
-	logger.Info("scan started", "registered", m.scanRegistered, "available", m.scanTotal)
+	logger.Info("scan started", "registered", len(targets))
 
-	m.initScanResults(scanners)
-	if len(scanners) == 0 {
+	if len(targets) == 0 {
 		m.scanning = false
 		logger.Info("scan skipped: no available scanners")
 		return nil
 	}
 
-	cmds := make([]tea.Cmd, len(scanners))
-	for i, s := range scanners {
+	cmds := make([]tea.Cmd, len(targets))
+	for i, t := range targets {
 		cmds[i] = func() tea.Msg {
-			result, _ := s.Scan()
-			return scanResultMsg{result: result}
+			return targetCheckedMsg{scanID: scanID, target: t, available: t.IsAvailable()}
 		}
 	}
 	return tea.Batch(cmds...)
 }
 
-// detectDockerUnreachable reports whether Docker is a configured target and is
-// installed, yet absent from the available scanners — i.e. its daemon did not
-// respond (stopped or hung). Surfaced as a hint; not used for control flow.
-func (m *Model) detectDockerUnreachable(available []target.Target) bool {
-	if _, ok := m.registry.Get("docker"); !ok {
-		return false
+func (m *Model) handleTargetChecked(msg targetCheckedMsg) tea.Cmd {
+	m.scanUnchecked--
+	cat := msg.target.Category()
+	if !msg.available {
+		if cat.ID == "docker" && utils.CommandExists("docker") {
+			m.dockerUnreachable = true
+		}
+		m.finishScanIfDone()
+		return nil
 	}
-	for _, s := range available {
-		if s.Category().ID == "docker" {
-			return false
+
+	m.scanTotal++
+	result := types.NewScanResult(cat)
+	m.resultMap[cat.ID] = result
+	m.keepCursorOnRow(func() {
+		m.results = append(m.results, result)
+		m.sortResults()
+	})
+	return func() tea.Msg {
+		result, _ := msg.target.Scan()
+		return scanResultMsg{scanID: msg.scanID, result: result}
+	}
+}
+
+func (m *Model) sortResults() {
+	order := make(map[string]int)
+	if m.config != nil {
+		for i, cat := range m.config.Categories {
+			order[cat.ID] = i
 		}
 	}
-	return utils.CommandExists("docker")
+	slices.SortStableFunc(m.results, func(a, b *types.ScanResult) int {
+		return cmp.Or(
+			cmp.Compare(b.TotalSize, a.TotalSize),
+			cmp.Compare(order[a.Category.ID], order[b.Category.ID]),
+		)
+	})
 }
 
 // Update handles messages
@@ -66,8 +95,14 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleWindowSize(msg)
 	case spinner.TickMsg:
 		return m.handleSpinnerTick(msg)
+	case targetCheckedMsg:
+		if msg.scanID == m.scanID {
+			return m, m.handleTargetChecked(msg)
+		}
 	case scanResultMsg:
-		m.handleScanResult(msg.result)
+		if msg.scanID == m.scanID {
+			m.handleScanResult(msg.result)
+		}
 	case cleanProgressMsg:
 		return m.handleCleanProgress(msg)
 	case progress.FrameMsg:
@@ -88,35 +123,6 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.help.Styles = helpStyles(m.styles)
 	}
 	return m, nil
-}
-
-func (m *Model) initScanResults(scanners []target.Target) {
-	m.results = m.results[:0]
-	m.resultMap = make(map[string]*types.ScanResult)
-
-	available := make(map[string]target.Target, len(scanners))
-	for _, s := range scanners {
-		available[s.Category().ID] = s
-	}
-
-	if m.config != nil {
-		for _, cat := range m.config.Categories {
-			if _, ok := available[cat.ID]; !ok {
-				continue
-			}
-			result := types.NewScanResult(cat)
-			m.results = append(m.results, result)
-			m.resultMap[cat.ID] = result
-		}
-		return
-	}
-
-	for _, s := range scanners {
-		cat := s.Category()
-		result := types.NewScanResult(cat)
-		m.results = append(m.results, result)
-		m.resultMap[cat.ID] = result
-	}
 }
 
 func (m *Model) handleWindowSize(msg tea.WindowSizeMsg) (tea.Model, tea.Cmd) {
@@ -215,15 +221,33 @@ func (m *Model) handleScanResult(result *types.ScanResult) {
 			m.resultMap[result.Category.ID] = result
 		}
 
-		sort.Slice(m.results, func(i, j int) bool {
-			return m.results[i].TotalSize > m.results[j].TotalSize
-		})
+		m.keepCursorOnRow(m.sortResults)
 	}
 	m.scanCompleted++
-	if m.scanCompleted >= m.scanTotal {
-		m.scanning = false
-		m.finalizeScanResults()
+	m.finishScanIfDone()
+}
+
+func (m *Model) finishScanIfDone() {
+	if m.scanUnchecked > 0 || m.scanCompleted < m.scanTotal {
+		return
 	}
+	m.scanning = false
+	m.finalizeScanResults()
+}
+
+// keepCursorOnRow runs reorder and moves the cursor to wherever its row went,
+// so a key press during a scan acts on the row the user was looking at. Until
+// the user touches the list, the cursor stays put to keep the top rows in view.
+func (m *Model) keepCursorOnRow(reorder func()) {
+	var current *types.ScanResult
+	if m.cursorTouched && m.cursor < len(m.results) {
+		current = m.results[m.cursor]
+	}
+	reorder()
+	if i := slices.Index(m.results, current); i >= 0 {
+		m.cursor = i
+	}
+	m.cursor = clamp(m.cursor, max(len(m.results)-1, 0))
 }
 
 func (m *Model) finalizeScanResults() {
@@ -232,13 +256,15 @@ func (m *Model) finalizeScanResults() {
 	var totalSize int64
 	for _, result := range m.results {
 		if result.TotalSize <= 0 {
+			// The row disappears, so its selection must not linger in the count.
+			m.removeSelected(result.Category.ID)
 			continue
 		}
 		filtered = append(filtered, result)
 		m.resultMap[result.Category.ID] = result
 		totalSize += result.TotalSize
 	}
-	m.results = filtered
+	m.keepCursorOnRow(func() { m.results = filtered })
 
 	logger.Info("scan completed",
 		"categories", len(filtered),

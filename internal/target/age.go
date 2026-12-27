@@ -15,11 +15,16 @@ type ageFilter struct {
 	defaultDays int
 }
 
+func (f ageFilter) effectiveCutoff() time.Time {
+	if f.cutoff.IsZero() {
+		return time.Now().AddDate(0, 0, -f.defaultDays)
+	}
+	return f.cutoff
+}
+
 func (f ageFilter) apply(result *types.ScanResult) {
 	useDefault := f.cutoff.IsZero()
-	if useDefault {
-		f.cutoff = time.Now().AddDate(0, 0, -f.defaultDays)
-	}
+	f.cutoff = f.effectiveCutoff()
 	items := result.Items[:0]
 	result.TotalSize, result.TotalFileCount = 0, 0
 	for _, item := range result.Items {

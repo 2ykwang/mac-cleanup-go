@@ -83,6 +83,9 @@ func (m *Model) pendingScanNames() string {
 			}
 		}
 	}
+	if len(names) == 0 && m.scanUnchecked > 0 {
+		return fmt.Sprintf("waiting for %d more to respond", m.scanUnchecked)
+	}
 	result := strings.Join(names, ", ")
 	if remaining > 0 {
 		result += fmt.Sprintf(" +%d more", remaining)

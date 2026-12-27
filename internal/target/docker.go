@@ -41,10 +41,14 @@ func (s *DockerTarget) Category() types.Category {
 	return s.category
 }
 
-// dockerVersionTimeout bounds the `docker version` probe: it runs synchronously
-// during startup (Registry.Available), so a hung Docker daemon must not block
-// indefinitely. A var so tests can shorten it.
+// dockerVersionTimeout bounds the `docker version` probe: a scan ends only after
+// every target answers, so a hung Docker daemon must not block indefinitely.
+// A var so tests can shorten it.
 var dockerVersionTimeout = 3 * time.Second
+
+// dockerUsageTimeout bounds `docker system df`, which walks every image and
+// volume and so can take minutes on a large installation.
+var dockerUsageTimeout = 2 * time.Minute
 
 func (s *DockerTarget) IsAvailable() bool {
 	if !utils.CommandExists("docker") {
@@ -335,9 +339,13 @@ func (s *DockerTarget) cleanCommand(path string) (*exec.Cmd, error) {
 }
 
 func (s *DockerTarget) fetchVerboseDf() (*dockerDfVerbose, error) {
-	cmd := execCommand("docker", "system", "df", "-v", "--format", "{{json .}}")
-	output, err := cmd.Output()
+	ctx, cancel := context.WithTimeout(context.Background(), dockerUsageTimeout)
+	defer cancel()
+	output, err := execCommandContext(ctx, "docker", "system", "df", "-v", "--format", "{{json .}}").Output()
 	if err != nil {
+		if ctx.Err() != nil {
+			err = fmt.Errorf("docker system df didn't finish within %s", dockerUsageTimeout)
+		}
 		logger.Warn("docker system df -v failed", "error", err)
 		return nil, err
 	}
@@ -356,8 +364,9 @@ func (s *DockerTarget) fetchVerboseDf() (*dockerDfVerbose, error) {
 }
 
 func (s *DockerTarget) fetchBuildCacheSize() int64 {
-	cmd := execCommand("docker", "system", "df", "--format", "{{json .}}")
-	output, err := cmd.Output()
+	ctx, cancel := context.WithTimeout(context.Background(), dockerUsageTimeout)
+	defer cancel()
+	output, err := execCommandContext(ctx, "docker", "system", "df", "--format", "{{json .}}").Output()
 	if err != nil {
 		logger.Warn("docker system df failed", "error", err)
 		return 0

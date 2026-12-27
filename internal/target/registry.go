@@ -116,7 +116,7 @@ func DefaultRegistry(cfg *types.Config) (*Registry, error) {
 	}
 	if brew, ok := r.targets["homebrew"].(*BrewTarget); ok {
 		if system, ok := r.targets["system-cache"].(*SystemCacheTarget); ok {
-			system.brewCachePath = brew.getBrewCachePath
+			system.brewCachePath = brew.reservedCachePath
 		}
 	}
 

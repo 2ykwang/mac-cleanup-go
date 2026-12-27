@@ -37,13 +37,3 @@ func (r *Registry) All() []Target {
 	}
 	return result
 }
-
-func (r *Registry) Available() []Target {
-	result := make([]Target, 0)
-	for _, s := range r.targets {
-		if s.IsAvailable() {
-			result = append(result, s)
-		}
-	}
-	return result
-}

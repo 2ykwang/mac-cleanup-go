@@ -1,15 +1,21 @@
 package target
 
 import (
+	"cmp"
+	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/2ykwang/mac-cleanup-go/internal/logger"
 	"github.com/2ykwang/mac-cleanup-go/internal/types"
 	"github.com/2ykwang/mac-cleanup-go/internal/utils"
 )
+
+var brewCacheTimeout = 10 * time.Second
 
 type BrewTarget struct {
 	category  types.Category
@@ -36,7 +42,12 @@ func (s *BrewTarget) getBrewCachePath() string {
 		if !s.IsAvailable() {
 			return
 		}
-		output, err := execCommand("brew", "--cache").Output()
+		ctx, cancel := context.WithTimeout(context.Background(), brewCacheTimeout)
+		defer cancel()
+		cmd := execCommandContext(ctx, "brew", "--cache")
+		// brew runs children that can keep the output open after brew is killed.
+		cmd.WaitDelay = time.Second
+		output, err := cmd.Output()
 		if err != nil {
 			logger.Warn("brew --cache failed", "error", err)
 			return
@@ -45,6 +56,16 @@ func (s *BrewTarget) getBrewCachePath() string {
 		logger.Debug("brew cache path resolved", "path", s.cachePath)
 	})
 	return s.cachePath
+}
+
+// reservedCachePath is the directory system-cache must leave to this target. It
+// guesses when brew doesn't answer, so a saved Homebrew exclusion still holds.
+func (s *BrewTarget) reservedCachePath() string {
+	path := s.getBrewCachePath()
+	if path == "" && s.IsAvailable() {
+		path = cmp.Or(os.Getenv("HOMEBREW_CACHE"), utils.ExpandPath("~/Library/Caches/Homebrew"))
+	}
+	return filepath.Clean(path)
 }
 
 func (s *BrewTarget) Scan() (*types.ScanResult, error) {

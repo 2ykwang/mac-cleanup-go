@@ -74,14 +74,17 @@ func (m *Model) handleListKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "ctrl+c", "q":
 		return m, tea.Quit
 	case "up", "k":
+		m.cursorTouched = true
 		if m.cursor > 0 {
 			m.cursor--
 		}
 	case "down", "j":
+		m.cursorTouched = true
 		if m.cursor < len(m.results)-1 {
 			m.cursor++
 		}
 	case "space":
+		m.cursorTouched = true
 		if len(m.results) > 0 && m.cursor < len(m.results) {
 			r := m.results[m.cursor]
 			// Open guide popup for manual categories
@@ -488,6 +491,7 @@ func (m *Model) resetForRescan() {
 	m.results = make([]*types.ScanResult, 0)
 	m.resultMap = make(map[string]*types.ScanResult)
 	m.cursor = 0
+	m.cursorTouched = false
 	m.scroll = 0
 	m.previewCatID = ""
 	m.previewCollapsed = make(map[string]bool)

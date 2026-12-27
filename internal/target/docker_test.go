@@ -211,9 +211,8 @@ func withDockerExecFixture(t *testing.T, fixture dockerExecFixture) func() {
 	utils.CommandExists = func(_ string) bool {
 		return fixture.commandExists
 	}
-	// build returns a canned command for the given docker args. IsAvailable now
-	// goes through execCommandContext while Scan/Clean still use execCommand, so
-	// both vars are stubbed with the same logic.
+	// build returns a canned command for the given docker args. Queries go through
+	// execCommandContext and Clean uses execCommand, so both vars share it.
 	build := func(args ...string) *exec.Cmd {
 		if len(args) > 0 && args[0] == "version" {
 			if fixture.versionOK {
@@ -589,4 +588,17 @@ func TestDockerTarget_Clean_RejectsUnknownPath(t *testing.T) {
 	assert.Contains(t, result.Errors[0], "docker:unknown: unsupported item for docker")
 	assert.Equal(t, int64(0), result.FreedSpace)
 	assert.Equal(t, 0, result.CleanedItems)
+}
+
+func TestDockerFetchVerboseDf_SaysItTimedOut(t *testing.T) {
+	originalCommand, originalTimeout := execCommandContext, dockerUsageTimeout
+	t.Cleanup(func() { execCommandContext, dockerUsageTimeout = originalCommand, originalTimeout })
+	dockerUsageTimeout = 50 * time.Millisecond
+	execCommandContext = func(ctx context.Context, _ string, _ ...string) *exec.Cmd {
+		return exec.CommandContext(ctx, "/bin/sleep", "5")
+	}
+
+	_, err := (&DockerTarget{}).fetchVerboseDf()
+
+	require.ErrorContains(t, err, "didn't finish within")
 }

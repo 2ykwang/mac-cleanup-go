@@ -127,12 +127,11 @@ func (t *ProjectCacheTarget) scanWithAge(filter ageFilter) (*types.ScanResult, e
 		"found", len(found),
 		"walk_ms", walkDuration.Milliseconds())
 
-	result.Items, _, _ = t.calculateSizes(found)
-	count := len(result.Items)
+	result.Items, _, _ = t.calculateSizes(found, filter.effectiveCutoff())
 	filter.apply(result)
 
 	logger.Info("project cache scan complete",
-		"found", count,
+		"found", len(found),
 		"stale", len(result.Items),
 		"total_size", result.TotalSize,
 		"total_ms", time.Since(start).Milliseconds())
@@ -212,6 +211,9 @@ func (t *ProjectCacheTarget) classifyDir(dir string, depth int, patternMap map[s
 			continue
 		}
 		name := e.Name()
+		if name == ".git" {
+			continue // never holds project caches, but can hold thousands of directories
+		}
 		childDepth := depth + 1
 		if childDepth > maxScanDepth {
 			continue
@@ -239,7 +241,7 @@ func (t *ProjectCacheTarget) classifyDir(dir string, depth int, patternMap map[s
 	return children, found
 }
 
-func (t *ProjectCacheTarget) calculateSizes(found []foundCache) ([]types.CleanableItem, int64, int64) {
+func (t *ProjectCacheTarget) calculateSizes(found []foundCache, cutoff time.Time) ([]types.CleanableItem, int64, int64) {
 	var (
 		wg         sync.WaitGroup
 		mu         sync.Mutex
@@ -257,7 +259,7 @@ func (t *ProjectCacheTarget) calculateSizes(found []foundCache) ([]types.Cleanab
 			defer wg.Done()
 			defer func() { <-sem }()
 
-			stats, err := utils.GetDirStats(fc.path, utils.WithIgnoreNames(ignoredNames...))
+			stats, err := utils.GetDirStats(fc.path, utils.WithIgnoreNames(ignoredNames...), utils.WithModifiedBefore(cutoff))
 			if err != nil {
 				return
 			}

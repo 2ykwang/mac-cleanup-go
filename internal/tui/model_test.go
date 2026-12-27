@@ -754,12 +754,9 @@ func TestHandleScanResult_UpdatesExistingEntry(t *testing.T) {
 	m := newTestModel()
 	m.config = &types.Config{Categories: []types.Category{cat}}
 	m.scanning = true
-	m.scanTotal = 2
+	m.scanUnchecked = 2
 
-	available := []target.Target{
-		testTarget{category: cat, available: true},
-	}
-	m.initScanResults(available)
+	m.handleTargetChecked(targetCheckedMsg{target: testTarget{category: cat}, available: true})
 
 	result := types.NewScanResult(cat)
 	result.Items = []types.CleanableItem{{Path: "/tmp/a", Size: 64}}
@@ -780,12 +777,9 @@ func TestHandleScanResult_FinalizeRemovesZeroSize(t *testing.T) {
 	m := newTestModel()
 	m.config = &types.Config{Categories: []types.Category{cat}}
 	m.scanning = true
-	m.scanTotal = 1
+	m.scanUnchecked = 1
 
-	available := []target.Target{
-		testTarget{category: cat, available: true},
-	}
-	m.initScanResults(available)
+	m.handleTargetChecked(targetCheckedMsg{target: testTarget{category: cat}, available: true})
 
 	result := types.NewScanResult(cat)
 	m.handleScanResult(result)
@@ -793,20 +787,6 @@ func TestHandleScanResult_FinalizeRemovesZeroSize(t *testing.T) {
 	assert.False(t, m.scanning)
 	assert.Empty(t, m.results)
 	assert.Empty(t, m.resultMap)
-}
-
-func TestInitScanResults_UsesAvailableTargetsWhenNoConfig(t *testing.T) {
-	m := newTestModel()
-	m.config = nil
-
-	available := []target.Target{
-		testTarget{category: types.Category{ID: "cat1", Name: "Cat 1"}, available: true},
-	}
-
-	m.initScanResults(available)
-
-	assert.Len(t, m.results, 1)
-	assert.NotNil(t, m.resultMap["cat1"])
 }
 
 func TestHandleListKey_Scanning_AllowsSelection(t *testing.T) {

@@ -3,8 +3,10 @@ package utils
 import (
 	"context"
 	"errors"
+	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -79,4 +81,22 @@ func TestGetLockedPaths_ExitCodeOne_ParsesOutput(t *testing.T) {
 
 	require.NoError(t, err)
 	require.True(t, locked["/tmp/base/app"])
+}
+
+func TestGetLockedPaths_SkipsOwnProcess(t *testing.T) {
+	originalLookPath := execLookPath
+	execLookPath = func(string) (string, error) { return "/usr/bin/lsof", nil }
+	defer func() { execLookPath = originalLookPath }()
+	var args []string
+	originalCmd := execCommandContext
+	execCommandContext = func(ctx context.Context, _ string, a ...string) *exec.Cmd {
+		args = a
+		return exec.CommandContext(ctx, "true")
+	}
+	defer func() { execCommandContext = originalCmd }()
+
+	_, err := GetLockedPaths(t.TempDir())
+
+	require.NoError(t, err)
+	require.Contains(t, strings.Join(args, " "), "-p ^"+strconv.Itoa(os.Getpid()))
 }
