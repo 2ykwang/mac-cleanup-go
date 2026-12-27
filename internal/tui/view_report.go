@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/2ykwang/mac-cleanup-go/internal/target"
 	"github.com/2ykwang/mac-cleanup-go/internal/utils"
 )
 
@@ -15,7 +16,13 @@ func (m *Model) reportHeader() string {
 	b.WriteString("\n\n")
 
 	// Summary
-	fmt.Fprintf(&b, "Freed:     %s\n", m.styles.SizeStyle.Render(formatSize(m.report.FreedSpace)))
+	trashed, permanent, deleted := target.DisposedSizes(m.report)
+	if trashed > 0 || !deleted {
+		fmt.Fprintf(&b, "To Trash:  %s\n", m.styles.SizeStyle.Render(formatSize(trashed)))
+	}
+	if deleted {
+		fmt.Fprintf(&b, "Deleted:   %s\n", m.styles.SizeStyle.Render(formatSize(permanent)))
+	}
 	fmt.Fprintf(&b, "Succeeded: %s\n", m.styles.SuccessStyle.Render(fmt.Sprintf("%d", m.report.CleanedItems)))
 	if m.report.FailedItems > 0 {
 		fmt.Fprintf(&b, "Failed:    %s\n", m.styles.DangerStyle.Render(fmt.Sprintf("%d", m.report.FailedItems)))

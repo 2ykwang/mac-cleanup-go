@@ -49,7 +49,7 @@ func (m *Model) helpContent(contentWidth int) string {
 	b.WriteString("\n")
 	b.WriteString(m.styles.TextStyle.Render("downloads, and dev tool leftovers to free disk space."))
 	b.WriteString("\n")
-	b.WriteString(muted.Render("Files are moved to Trash by default — always recoverable."))
+	b.WriteString(muted.Render("Files go to Trash, except Trash, Docker and shell history."))
 	b.WriteString("\n")
 	b.WriteString(muted.Render("Scan → Select → Preview → Confirm → Clean"))
 	b.WriteString("\n\n")

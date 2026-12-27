@@ -25,7 +25,7 @@ func TestFormatReport_DryRunNoItems(t *testing.T) {
 	assert.Contains(t, output, "Summary")
 	assert.Contains(t, output, "Highlights")
 	assert.Contains(t, output, "No items to clean.")
-	assert.Contains(t, output, "Freed (dry-run)")
+	assert.Contains(t, output, "To Trash")
 }
 
 func TestFormatReport_IncludesGroups(t *testing.T) {
@@ -56,7 +56,7 @@ func TestFormatReport_IncludesGroups(t *testing.T) {
 	assert.Contains(t, output, "Highlights")
 	assert.Contains(t, output, "Details")
 	assert.Contains(t, output, "STATUS")
-	assert.Contains(t, output, "Recovered")
+	assert.Contains(t, output, "Moved to Trash")
 	assert.True(t, strings.Contains(output, "Cache") || strings.Contains(output, "Logs"))
 	assert.Contains(t, output, "failed to remove")
 }

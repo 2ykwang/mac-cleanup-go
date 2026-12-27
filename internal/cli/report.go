@@ -11,6 +11,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/2ykwang/mac-cleanup-go/internal/styles"
+	"github.com/2ykwang/mac-cleanup-go/internal/target"
 	"github.com/2ykwang/mac-cleanup-go/internal/types"
 	"github.com/2ykwang/mac-cleanup-go/internal/utils"
 )
@@ -81,12 +82,17 @@ func renderSummaryAndHighlights(
 	layout reportLayout,
 	width int,
 ) string {
-	freedLabel := "Recovered"
+	trashLabel, deleteLabel := "Moved to Trash", "Deleted"
 	if dryRun {
-		freedLabel = "Freed (dry-run)"
+		trashLabel, deleteLabel = "To Trash", "To delete permanently"
 	}
-	summaryLines := []string{
-		fmt.Sprintf("%s: %s", freedLabel, styles.Success(utils.FormatSize(report.FreedSpace))),
+	trashed, permanent, deleted := target.DisposedSizes(report)
+	var summaryLines []string
+	if trashed > 0 || !deleted {
+		summaryLines = append(summaryLines, fmt.Sprintf("%s: %s", trashLabel, styles.Success(utils.FormatSize(trashed))))
+	}
+	if deleted {
+		summaryLines = append(summaryLines, fmt.Sprintf("%s: %s", deleteLabel, styles.Success(utils.FormatSize(permanent))))
 	}
 
 	switch layout {

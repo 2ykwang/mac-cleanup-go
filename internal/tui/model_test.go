@@ -76,14 +76,15 @@ func TestHandleReportKey_ScrollClamped(t *testing.T) {
 	m := newTestModel()
 	m.view = ViewReport
 	m.height = 15
+	m.report = &types.Report{}
 	m.reportLines = make([]string, 20)
-	m.reportScroll = 15
+	m.reportScroll = 16
 
 	m.handleReportKey(tea.KeyPressMsg{Code: tea.KeyDown})
-	assert.Equal(t, 15, m.reportScroll)
+	assert.Equal(t, 16, m.reportScroll)
 
 	m.handleReportKey(tea.KeyPressMsg{Code: tea.KeyUp})
-	assert.Equal(t, 14, m.reportScroll)
+	assert.Equal(t, 15, m.reportScroll)
 }
 
 func TestHandleCleanDoneMsg_SetsReportAndClearsRecentDeleted(t *testing.T) {
@@ -321,6 +322,7 @@ func TestHandleListKey_ToggleSelection(t *testing.T) {
 }
 
 func TestHandleListKey_SelectAll(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
 	m := newTestModelWithResults()
 
 	m.handleListKey(tea.KeyPressMsg{Code: 'a', Text: "a"})
@@ -342,6 +344,7 @@ func TestHandleListKey_DeselectAll(t *testing.T) {
 }
 
 func TestHandleListKey_RiskyAutoExclude(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
 	m := newTestModelWithResults()
 	m.cursor = 2 // Xcode Archives (risky)
 
@@ -410,6 +413,7 @@ func TestGetEffectiveSize_SkipsLockedItems(t *testing.T) {
 }
 
 func TestAutoExcludeCategory_SkipsLockedItems(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
 	m := newTestModel()
 	r := types.NewScanResult(types.Category{ID: "cat1"})
 	r.Items = []types.CleanableItem{
@@ -515,6 +519,7 @@ func TestIsExcluded(t *testing.T) {
 }
 
 func TestToggleExclude(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
 	m := newTestModel()
 	m.userConfig = &userconfig.UserConfig{ExcludedPaths: make(map[string][]string)}
 
@@ -1105,9 +1110,55 @@ func TestViewConfirm_ContainsWarning(t *testing.T) {
 
 	output := m.viewConfirm()
 
-	assert.Contains(t, output, "Confirm Deletion")
+	assert.Contains(t, output, "Confirm Cleanup")
 	assert.Contains(t, output, "Trash")
 	assert.Contains(t, output, "Chrome Cache")
+}
+
+func TestConfirmDialog_EmptyPermanentItem_DoesNotPromiseTrash(t *testing.T) {
+	m := newTestModel()
+	addTestSelection(m, types.Category{ID: "trash", Name: "Trash", Method: types.MethodPermanent}, 0)
+
+	output := ansi.Strip(m.confirmDialog())
+
+	assert.Contains(t, output, "Delete Permanently")
+	assert.NotContains(t, output, "Move to Trash")
+}
+
+func TestConfirmDialog_MixedSelection_SplitsTotals(t *testing.T) {
+	m := newTestModel()
+	addTestSelection(m, types.Category{ID: "npm", Name: "npm", Method: types.MethodTrash}, 2048)
+	addTestSelection(m, types.Category{ID: "docker", Name: "Docker", Method: types.MethodBuiltin}, 1024)
+
+	output := ansi.Strip(m.confirmDialog())
+
+	assert.Regexp(t, `Move to Trash +2 KB`, output)
+	assert.Regexp(t, `Delete permanently +1 KB`, output)
+	assert.Contains(t, output, "Clean Up")
+	assert.Regexp(t, `Docker \(permanent\) +1 KB`, output)
+}
+
+func addTestSelection(m *Model, cat types.Category, size int64) {
+	r := types.NewScanResult(cat)
+	r.Items = []types.CleanableItem{{Path: "/" + cat.ID, Size: size}}
+	r.TotalSize = size
+	m.results = append(m.results, r)
+	m.resultMap[cat.ID] = r
+	m.selected[cat.ID] = true
+	m.selectedOrder = append(m.selectedOrder, cat.ID)
+	m.height = 40
+}
+
+func TestViewReport_EmptyPermanentItem_DoesNotSayTrash(t *testing.T) {
+	m := newTestModel()
+	m.report = &types.Report{Results: []types.CleanResult{
+		{Category: types.Category{ID: "trash", Method: types.MethodPermanent}, CleanedItems: 1},
+	}}
+
+	output := ansi.Strip(m.viewReport())
+
+	assert.Regexp(t, `Deleted: +0 B`, output)
+	assert.NotContains(t, output, "To Trash")
 }
 
 func TestView_RendersConfirmOverlay(t *testing.T) {
@@ -1117,7 +1168,7 @@ func TestView_RendersConfirmOverlay(t *testing.T) {
 
 	output := m.View()
 
-	assert.Contains(t, output.Content, "Confirm Deletion")
+	assert.Contains(t, output.Content, "Confirm Cleanup")
 }
 
 func TestViewReport_ContainsSummary(t *testing.T) {
@@ -1132,7 +1183,7 @@ func TestViewReport_ContainsSummary(t *testing.T) {
 	output := m.viewReport()
 
 	assert.Contains(t, output, "Cleanup Complete")
-	assert.Contains(t, output, "Freed:")
+	assert.Contains(t, output, "To Trash:")
 	assert.Contains(t, output, "Succeeded:")
 	assert.Contains(t, output, "10")
 }
@@ -1289,6 +1340,7 @@ func TestHandleListKey_ManualNotSelectable(t *testing.T) {
 }
 
 func TestHandleListKey_SelectAll_ExcludesManual(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
 	m := newTestModelWithManualCategory()
 
 	m.handleListKey(tea.KeyPressMsg{Code: 'a', Text: "a"})
@@ -1877,6 +1929,7 @@ func TestHandlePreviewKey_ShiftTabSwitchesToPrevSection(t *testing.T) {
 }
 
 func TestHandlePreviewKey_SpaceTogglesExclusion(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
 	m := newTestModelForPreview()
 	m.excluded = make(map[string]map[string]bool)
 	itemPath := m.results[0].Items[0].Path
@@ -1964,6 +2017,7 @@ func TestHandlePreviewKey_MoveShowsLockedStatusMessage(t *testing.T) {
 }
 
 func TestHandlePreviewKey_SpaceClearsLockedStatusMessage(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
 	m := newTestModelForPreview()
 	m.statusMessage = lockedItemStatusMessage
 	itemPath := m.results[0].Items[0].Path
@@ -2031,6 +2085,7 @@ func TestHandlePreviewKey_ShiftPageUp(t *testing.T) {
 }
 
 func TestHandlePreviewKey_AIncludesAll(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
 	m := newTestModelForPreview()
 	m.excluded = map[string]map[string]bool{
 		"cat1": {"/path/1": true, "/path/2": true},
@@ -2042,6 +2097,7 @@ func TestHandlePreviewKey_AIncludesAll(t *testing.T) {
 }
 
 func TestHandlePreviewKey_DExcludesAll(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
 	m := newTestModelForPreview()
 	m.excluded = make(map[string]map[string]bool)
 
@@ -2511,4 +2567,39 @@ func TestViewPreview_ClampsCurrentIndexWhenItemCountShrinks(t *testing.T) {
 	_ = m.viewPreview()
 
 	assert.Equal(t, 0, m.previewItemIndex)
+}
+
+func TestNewModel_UnreadableUserConfig_ShowsError(t *testing.T) {
+	newTestBrokenUserConfig(t)
+
+	m := NewModel(&types.Config{}, "test")
+
+	require.Error(t, m.err)
+	assert.Contains(t, m.View().Content, "loading user config")
+}
+
+func newTestBrokenUserConfig(t *testing.T) string {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	path := filepath.Join(home, ".config", "mac-cleanup-go", "config.yaml")
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+	require.NoError(t, os.WriteFile(path, []byte("excluded_paths: ["), 0o644))
+	return path
+}
+
+func TestConfirmDialog_WarnsAboutPermanentDelete_WhileTargetIsStillScanning(t *testing.T) {
+	m := newTestModel()
+	m.width, m.height = 100, 40
+	trash := types.NewScanResult(types.Category{ID: "trash", Name: "Trash", Method: types.MethodPermanent})
+	m.scanning = true
+	m.results = []*types.ScanResult{trash}
+	m.resultMap = map[string]*types.ScanResult{"trash": trash}
+	m.addSelected("trash")
+
+	output := ansi.Strip(m.confirmDialog())
+
+	assert.Contains(t, output, "Delete Permanently")
+	assert.Contains(t, output, "can't be undone")
+	assert.NotContains(t, output, "Move to Trash")
 }

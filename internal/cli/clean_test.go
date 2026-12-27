@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/2ykwang/mac-cleanup-go/internal/cleaner"
 	"github.com/2ykwang/mac-cleanup-go/internal/types"
 )
 
@@ -253,4 +254,16 @@ func TestRunClean_TerminalAccepted_Cleans(t *testing.T) {
 
 	assert.Equal(t, ExitOK, code, app.err.String())
 	assert.NoFileExists(t, files["a.log"])
+}
+
+func TestConfirm_NamesDockerAsPermanent(t *testing.T) {
+	app := newTestApp("n\n")
+
+	ok := app.confirm([]cleaner.CleanJob{
+		{Category: types.Category{ID: "npm", Method: types.MethodTrash}},
+		{Category: types.Category{ID: "docker", Method: types.MethodBuiltin}},
+	})
+
+	assert.False(t, ok)
+	assert.Contains(t, app.err.String(), "Permanently deletes (not recoverable): docker\n")
 }

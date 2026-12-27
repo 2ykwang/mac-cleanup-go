@@ -30,16 +30,24 @@ func TestIsExcluded_WhenPathMatchesOtherCategory_ReturnsTrue(t *testing.T) {
 	assert.True(t, s.isExcluded("/tmp/test/Caches/Arc/cache.db"))
 }
 
+func TestIsExcluded_WhenParentHoldsOtherCategory_ReturnsTrue(t *testing.T) {
+	systemCache := types.Category{ID: "system-cache", Paths: []string{"/tmp/test/Caches/*"}}
+	chrome := types.Category{ID: "browser-chrome", Paths: []string{"/tmp/test/Caches/Google/Chrome/*"}}
+	s := NewSystemCacheTarget(systemCache, []types.Category{systemCache, chrome})
+
+	assert.True(t, s.isExcluded("/tmp/test/Caches/Google"))
+}
+
 func TestIsExcluded_WhenPathNotInAnyCategory_ReturnsFalse(t *testing.T) {
 	s := newSystemCacheTargetWithArcCategory()
 
 	assert.False(t, s.isExcluded("/tmp/test/Caches/RandomApp/data"))
 }
 
-func TestIsExcluded_WhenEmptyPath_ReturnsFalse(t *testing.T) {
+func TestIsExcluded_WhenEmptyPath_ReturnsTrue(t *testing.T) {
 	s := newSystemCacheTargetWithArcCategory()
 
-	assert.False(t, s.isExcluded(""))
+	assert.True(t, s.isExcluded(""))
 }
 
 func TestNewSystemCacheTarget_CollectsPathsFromOtherCategories(t *testing.T) {

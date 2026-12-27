@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 
 	"charm.land/bubbles/v2/progress"
@@ -59,7 +60,10 @@ func NewModel(cfg *types.Config, currentVersion string) *Model {
 	ti.SetWidth(30)
 
 	// Load user config
-	userCfg, _ := userconfig.Load()
+	userCfg, userCfgErr := userconfig.Load()
+	if userCfgErr != nil {
+		userCfg = &userconfig.UserConfig{}
+	}
 
 	// Initialize excluded from saved config
 	excluded := userCfg.ExcludedPathsMap()
@@ -69,6 +73,11 @@ func NewModel(cfg *types.Config, currentVersion string) *Model {
 		logger.Warn("registry initialization failed", "error", err)
 		// Prevent nil registry when we surface a fatal config error.
 		registry = target.NewRegistry()
+	}
+
+	if userCfgErr != nil {
+		// Saved exclusions are unknown, so stop instead of offering protected items.
+		registry, err = target.NewRegistry(), fmt.Errorf("loading user config: %w", userCfgErr)
 	}
 
 	logger.Info("model initialized",

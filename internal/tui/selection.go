@@ -1,6 +1,10 @@
 package tui
 
-import "github.com/2ykwang/mac-cleanup-go/internal/types"
+import (
+	"slices"
+
+	"github.com/2ykwang/mac-cleanup-go/internal/types"
+)
 
 // Selection state management
 
@@ -67,6 +71,12 @@ func (m *Model) getEffectiveSize(r *types.ScanResult) int64 {
 		}
 	}
 	return total
+}
+
+func (m *Model) hasCleanableItem(r *types.ScanResult) bool {
+	return slices.ContainsFunc(r.Items, func(item types.CleanableItem) bool {
+		return item.Status != types.ItemStatusProcessLocked && !m.isExcluded(r.Category.ID, item.Path)
+	})
 }
 
 func (m *Model) getSelectedCount() int {

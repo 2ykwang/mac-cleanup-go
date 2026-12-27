@@ -180,3 +180,15 @@ func TestConfigModel_RenderItemLine_ShowsSize(t *testing.T) {
 	line := m.renderItemLine(0, m.items[0], m.width)
 	assert.Contains(t, line, "1 MB")
 }
+
+func TestConfigModel_UnreadableUserConfig_DoesNotSave(t *testing.T) {
+	path := newTestBrokenUserConfig(t)
+	m := NewConfigModel(&types.Config{})
+
+	m.Update(tea.KeyPressMsg{Code: 's', Text: "s"})
+
+	require.Error(t, m.err)
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, "excluded_paths: [", string(data))
+}

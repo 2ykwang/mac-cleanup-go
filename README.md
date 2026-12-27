@@ -19,7 +19,7 @@
 ## Overview
 
 - Select items that take up space and delete them yourself.
-- By default, items go to Trash; only the Trash and Shell History Residue categories delete permanently.
+- By default, items go to Trash; only Trash, Shell History Residue, Docker and Docker Volumes delete permanently.
 - Risky categories are unselected by default; even when selected, items are auto-excluded. (Include them in Preview to delete.)
 - Manual categories show guides only.
 - Scope: caches/logs/temp and selected app data (no system optimization or uninstaller).
@@ -133,8 +133,8 @@ Dry Run Report
 Mode: Dry Run
 
 Summary                             Highlights
-Freed (dry-run): 8.6 GB             1. App Caches - 3.2 GB (523 items)
-                                    2. Docker - 2.8 GB (12 items)
+To Trash: 5.8 GB                    1. App Caches - 3.2 GB (523 items)
+To delete permanently: 2.8 GB       2. Docker - 2.8 GB (12 items)
                                     3. Homebrew Cache - 1.5 GB (1 items)
 
 Details

@@ -15,6 +15,7 @@ import (
 
 	"github.com/2ykwang/mac-cleanup-go/internal/cleaner"
 	"github.com/2ykwang/mac-cleanup-go/internal/styles"
+	"github.com/2ykwang/mac-cleanup-go/internal/target"
 	"github.com/2ykwang/mac-cleanup-go/internal/types"
 	"github.com/2ykwang/mac-cleanup-go/internal/userconfig"
 	"github.com/2ykwang/mac-cleanup-go/internal/utils"
@@ -333,7 +334,7 @@ func skipBeforeItems(s scanned, hasItemFilter bool) (skippedTarget, bool) {
 func (a *App) confirm(jobs []cleaner.CleanJob) bool {
 	var permanent []string
 	for _, job := range jobs {
-		if job.Category.Method == types.MethodPermanent {
+		if target.DeletesPermanently(job.Category) {
 			permanent = append(permanent, job.Category.ID)
 		}
 	}

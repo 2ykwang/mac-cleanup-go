@@ -12,6 +12,15 @@ import (
 const lockedItemStatusMessage = "In use by another process. Can't select."
 
 func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	if m.err != nil {
+		// The error replaces every view, so no other key may change hidden state.
+		switch msg.String() {
+		case "ctrl+c", "q":
+			return m, tea.Quit
+		}
+		return m, nil
+	}
+
 	if m.showHelp {
 		return m.handleHelpKey(msg)
 	}
@@ -474,7 +483,8 @@ func (m *Model) startRescanCmd() tea.Cmd {
 func (m *Model) resetForRescan() {
 	m.view = ViewList
 	m.clearSelections()
-	m.excluded = make(map[string]map[string]bool)
+	m.excluded = m.userConfig.ExcludedPathsMap()
+	m.scanErrors = nil
 	m.results = make([]*types.ScanResult, 0)
 	m.resultMap = make(map[string]*types.ScanResult)
 	m.cursor = 0
@@ -513,11 +523,7 @@ func (m *Model) startFilterTyping() tea.Cmd {
 }
 
 func (m *Model) maxReportScroll() int {
-	// Estimate visible lines (header ~8, footer ~2)
-	visible := m.height - 10
-	if visible < 5 {
-		visible = 5
-	}
+	visible := m.availableLines(m.reportHeader(), m.reportFooter())
 	maxScroll := len(m.reportLines) - visible
 	if maxScroll < 0 {
 		return 0

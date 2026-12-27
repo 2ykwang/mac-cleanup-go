@@ -23,6 +23,34 @@ var builtinIDs = map[string]struct{}{
 	"codex-daemon-releases": {},
 }
 
+// permanentBuiltinIDs are the builtin targets whose Clean bypasses the Trash.
+var permanentBuiltinIDs = map[string]struct{}{
+	"docker":         {},
+	"docker-volumes": {},
+}
+
+func DeletesPermanently(cat types.Category) bool {
+	if cat.Method == types.MethodPermanent {
+		return true
+	}
+	_, ok := permanentBuiltinIDs[cat.ID]
+	return ok && cat.Method == types.MethodBuiltin
+}
+
+// DisposedSizes splits a report's cleaned size by where the items went. deleted
+// reports permanent deletes even when they were empty.
+func DisposedSizes(report *types.Report) (trashed, permanent int64, deleted bool) {
+	for _, r := range report.Results {
+		if DeletesPermanently(r.Category) {
+			permanent += r.FreedSpace
+			deleted = deleted || r.CleanedItems > 0
+		} else {
+			trashed += r.FreedSpace
+		}
+	}
+	return trashed, permanent, deleted
+}
+
 var builtinFactories = map[string]BuiltinFactory{}
 
 // RegisterBuiltin registers a builtin target factory.

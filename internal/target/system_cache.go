@@ -93,8 +93,8 @@ func (s *SystemCacheTarget) isExcluded(path string) bool {
 	}
 
 	for _, exclude := range s.excludePaths {
-		// Check if path is the exclude dir itself or a child of it
-		if strings.HasPrefix(pathWithSlash, exclude) {
+		// Check if path is the exclude dir itself, a child of it or a parent that holds it
+		if strings.HasPrefix(pathWithSlash, exclude) || strings.HasPrefix(exclude, pathWithSlash) {
 			return true
 		}
 	}

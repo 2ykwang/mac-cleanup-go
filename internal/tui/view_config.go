@@ -48,11 +48,16 @@ type ConfigModel struct {
 
 // NewConfigModel creates a new config TUI model.
 func NewConfigModel(cfg *types.Config) *ConfigModel {
-	userCfg, _ := userconfig.Load()
+	userCfg, userCfgErr := userconfig.Load()
 
 	registry, err := target.DefaultRegistry(cfg)
 	if err != nil {
 		registry = target.NewRegistry()
+	}
+
+	if userCfgErr != nil {
+		userCfg = &userconfig.UserConfig{}
+		registry, err = target.NewRegistry(), fmt.Errorf("loading user config: %w", userCfgErr)
 	}
 
 	m := &ConfigModel{
@@ -67,7 +72,7 @@ func NewConfigModel(cfg *types.Config) *ConfigModel {
 
 	m.initItems()
 	m.initSelection()
-	m.showIntro = true
+	m.showIntro = err == nil
 
 	return m
 }
@@ -132,6 +137,9 @@ func (m *ConfigModel) startScan() tea.Cmd {
 func (m *ConfigModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.KeyPressMsg:
+		if m.err != nil {
+			return m.handleErrorKey(msg)
+		}
 		if m.showIntro {
 			return m.handleIntroKey(msg)
 		}
@@ -149,6 +157,15 @@ func (m *ConfigModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				break
 			}
 		}
+	}
+	return m, nil
+}
+
+// handleErrorKey only quits, so saving can't replace a config that failed to load.
+func (m *ConfigModel) handleErrorKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	switch msg.String() {
+	case "ctrl+c", "q", "esc":
+		return m, tea.Quit
 	}
 	return m, nil
 }
@@ -384,7 +401,7 @@ func (m *ConfigModel) introDialog() string {
 	b.WriteString("\n")
 	b.WriteString(m.styles.TextStyle.Render("Selected targets run with ") + m.styles.SelectedStyle.Render("clean --selected") + m.styles.TextStyle.Render("."))
 	b.WriteString("\n")
-	b.WriteString(m.styles.TextStyle.Render("Files are moved to Trash (recoverable)."))
+	b.WriteString(m.styles.TextStyle.Render("Files go to Trash, except Trash, Docker and shell history."))
 	b.WriteString("\n\n")
 
 	// Section: Target types

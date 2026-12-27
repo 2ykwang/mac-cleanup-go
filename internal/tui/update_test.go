@@ -69,3 +69,13 @@ func TestDetectDockerUnreachable_False_WhenDockerNotConfigured(t *testing.T) {
 
 	assert.False(t, result)
 }
+
+func TestStartRescan_KeepsSavedExclusions(t *testing.T) {
+	m := newTestModel()
+	m.registry = target.NewRegistry()
+	m.userConfig.SetExcludedPaths("npm", []string{"/keep"})
+
+	m.startRescanCmd()
+
+	assert.True(t, m.isExcluded("npm", "/keep"))
+}

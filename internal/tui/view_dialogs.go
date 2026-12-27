@@ -6,6 +6,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 
+	"github.com/2ykwang/mac-cleanup-go/internal/target"
 	"github.com/2ykwang/mac-cleanup-go/internal/utils"
 )
 
@@ -126,6 +127,8 @@ func (m *Model) viewGuide() string {
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, content)
 }
 
+const permanentMark = " (permanent)"
+
 func (m *Model) confirmDialog() string {
 	boxWidth := min(72, m.width-4)
 	if boxWidth < 40 {
@@ -164,32 +167,39 @@ func (m *Model) confirmDialog() string {
 	}
 	helpView := help.View(ConfirmKeyMap)
 
+	trashed, permanent := m.selectedDisposal()
+	nameWidth, sizeWidth := confirmItemColumns(contentWidth)
+
 	buildSections := func(compact bool) ([]string, []string) {
 		var head []string
 		var tail []string
 
-		head = append(head, m.styles.HeaderStyle.Render("Confirm Deletion"))
-		if !compact {
-			head = append(head, "")
-		}
-		head = append(head, m.styles.SuccessStyle.Render("Files will be moved to Trash"))
+		head = append(head, m.styles.HeaderStyle.Render("Confirm Cleanup"))
 		if !compact {
 			head = append(head, "")
 		}
 		if contentWidth > 0 && !compact {
-			head = append(head, m.styles.Divider(contentWidth), "")
-		}
-		head = append(head, fmt.Sprintf("Total %s will be deleted.",
-			m.styles.DangerStyle.Render(formatSize(m.getSelectedSize()))))
-		if !compact {
-			head = append(head, "")
+			head = append(head, m.styles.Divider(contentWidth))
+			tail = append(tail, m.styles.Divider(contentWidth))
 		}
 
-		if contentWidth > 0 && !compact {
-			tail = append(tail, m.styles.Divider(contentWidth), "")
+		total := func(label string, size int64) string {
+			return fmt.Sprintf("  %s %*s", padToWidth(truncateToWidth(label, nameWidth+2, false), nameWidth+2), sizeWidth, formatSize(size))
 		}
-		tail = append(tail, m.styles.MutedStyle.Render("Items can be recovered from Trash"))
+		if trashed.any {
+			tail = append(tail, m.styles.SelectedStyle.Render(total("Move to Trash", trashed.size)))
+		}
+		if permanent.any {
+			tail = append(tail, m.styles.DangerStyle.Bold(true).Render(total("Delete permanently", permanent.size)))
+		}
 		if !compact {
+			tail = append(tail, "")
+			if trashed.any {
+				tail = append(tail, m.styles.MutedStyle.Render("  Restore from Trash if needed. Empty it to free the space."))
+			}
+			if permanent.any {
+				tail = append(tail, m.styles.MutedStyle.Render("  Permanent deletes can't be undone."))
+			}
 			tail = append(tail, "")
 		}
 		tail = append(tail, buttons)
@@ -211,7 +221,6 @@ func (m *Model) confirmDialog() string {
 	var itemLines []string
 	selected := m.getSelectedResults()
 	totalSelected := len(selected)
-	nameWidth, sizeWidth := confirmItemColumns(contentWidth)
 	showScrollInfo := false
 	visibleItems := availableForItems
 	if totalSelected > availableForItems && availableForItems >= 2 {
@@ -245,7 +254,12 @@ func (m *Model) confirmDialog() string {
 			dot := m.styles.SafetyDot(r.Category.Safety)
 			effectiveSize := m.getEffectiveSize(r)
 			size := fmt.Sprintf("%*s", sizeWidth, utils.FormatSize(effectiveSize))
-			name := padToWidth(truncateToWidth(r.Category.Name, nameWidth, false), nameWidth)
+			mark := ""
+			if trashed.any && target.DeletesPermanently(r.Category) && nameWidth > len(permanentMark)+4 {
+				mark = permanentMark
+			}
+			name := truncateToWidth(r.Category.Name, nameWidth-len(mark), false) + m.styles.MutedStyle.Render(mark)
+			name = padToWidth(name, nameWidth)
 			itemLines = append(itemLines, fmt.Sprintf("  %s %s %s", dot, name, size))
 		}
 	}
@@ -276,6 +290,28 @@ func (m *Model) confirmDialog() string {
 	return boxStyle.Render(content)
 }
 
+type disposal struct {
+	any  bool
+	size int64
+}
+
+// selectedDisposal splits the selection by where the items will go. A target
+// still being scanned counts, because its items join the cleanup on arrival.
+func (m *Model) selectedDisposal() (trashed, permanent disposal) {
+	for _, r := range m.getSelectedResults() {
+		if !m.hasCleanableItem(r) && (!m.scanning || m.scanDoneIDs[r.Category.ID]) {
+			continue
+		}
+		d := &trashed
+		if target.DeletesPermanently(r.Category) {
+			d = &permanent
+		}
+		d.any = true
+		d.size += m.getEffectiveSize(r)
+	}
+	return trashed, permanent
+}
+
 func (m *Model) confirmButtons() string {
 	cancelStyle := m.styles.ButtonStyle
 	if m.confirmChoice == confirmCancel {
@@ -286,8 +322,16 @@ func (m *Model) confirmButtons() string {
 		deleteStyle = m.styles.ButtonDangerActiveStyle
 	}
 
+	label := "Move to Trash"
+	if trashed, permanent := m.selectedDisposal(); permanent.any {
+		label = "Delete Permanently"
+		if trashed.any {
+			label = "Clean Up"
+		}
+	}
+
 	cancel := cancelStyle.Render("Cancel")
-	del := deleteStyle.Render("Delete")
+	del := deleteStyle.Render(label)
 	return lipgloss.JoinHorizontal(lipgloss.Top, cancel, "  ", del)
 }
 

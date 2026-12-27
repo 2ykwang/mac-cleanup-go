@@ -107,3 +107,17 @@ func TestIsBuiltinID_UnregisteredID_ReturnsFalse(t *testing.T) {
 	assert.False(t, IsBuiltinID("custom-category"))
 	assert.False(t, IsBuiltinID(""))
 }
+
+func TestDisposedSizes_SplitsByDestination(t *testing.T) {
+	report := &types.Report{Results: []types.CleanResult{
+		{Category: types.Category{ID: "npm", Method: types.MethodTrash}, FreedSpace: 1},
+		{Category: types.Category{ID: "old-downloads", Method: types.MethodBuiltin}, FreedSpace: 2},
+		{Category: types.Category{ID: "docker", Method: types.MethodBuiltin}, FreedSpace: 4},
+		{Category: types.Category{ID: "trash", Method: types.MethodPermanent}, FreedSpace: 8},
+	}}
+
+	trashed, permanent, _ := DisposedSizes(report)
+
+	assert.Equal(t, int64(3), trashed)
+	assert.Equal(t, int64(12), permanent)
+}

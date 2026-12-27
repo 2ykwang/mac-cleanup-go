@@ -19,7 +19,7 @@
 ## 개요
 
 - 용량을 불필요하게 차지하는 항목을 직접 선택하여 삭제할 수 있습니다.
-- 기본은 휴지통으로 이동하고, '휴지통'과 'Shell History Residue' 카테고리만 영구 삭제합니다.
+- 기본은 휴지통으로 이동하고, '휴지통', 'Shell History Residue', 'Docker', 'Docker Volumes' 카테고리만 영구 삭제합니다.
 - risky 카테고리는 기본 미선택이며, 선택해도 항목은 자동 제외됩니다. (삭제하려면 미리보기에서 포함해야 합니다.)
 - manual 카테고리는 삭제 가이드만 표시합니다.
 - 작업 범위: 캐시/로그/임시 파일과 일부 앱 데이터. 시스템 최적화/앱 제거는 하지 않습니다.
@@ -132,8 +132,8 @@ Dry Run Report
 Mode: Dry Run
 
 Summary                             Highlights
-Freed (dry-run): 8.6 GB             1. App Caches - 3.2 GB (523 items)
-                                    2. Docker - 2.8 GB (12 items)
+To Trash: 5.8 GB                    1. App Caches - 3.2 GB (523 items)
+To delete permanently: 2.8 GB       2. Docker - 2.8 GB (12 items)
                                     3. Homebrew Cache - 1.5 GB (1 items)
 
 Details
