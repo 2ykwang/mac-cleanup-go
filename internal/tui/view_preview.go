@@ -7,6 +7,9 @@ import (
 	"sort"
 	"strings"
 
+	"charm.land/bubbles/v2/key"
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/2ykwang/mac-cleanup-go/internal/target"
 	"github.com/2ykwang/mac-cleanup-go/internal/types"
 	"github.com/2ykwang/mac-cleanup-go/internal/utils"
@@ -153,6 +156,25 @@ func (m *Model) getCurrentPreviewItem() *types.CleanableItem {
 	return &items[m.previewItemIndex]
 }
 
+// openDirectory shows path in the browser and measures its contents in the
+// background, because a large cache takes seconds.
+func (m *Model) openDirectory(path string) tea.Cmd {
+	m.lastReadID++
+	id := m.lastReadID
+	m.drillDownStack = append(m.drillDownStack, drillDownState{path: path, readID: id})
+	return func() tea.Msg {
+		return directoryReadMsg{id: id, items: m.readDirectory(path)}
+	}
+}
+
+func (m *Model) handleDirectoryRead(msg directoryReadMsg) {
+	for i := range m.drillDownStack {
+		if state := &m.drillDownStack[i]; state.readID == msg.id {
+			state.readID, state.items = 0, msg.items
+		}
+	}
+}
+
 // readDirectory reads directory contents for drill-down view
 func (m *Model) readDirectory(path string) []types.CleanableItem {
 	entries, err := os.ReadDir(path)
@@ -201,7 +223,7 @@ func (m *Model) previewHeader() string {
 	fmt.Fprintf(&b, "Selected: %d  │  Estimated: %s  │  Sort: %s\n",
 		m.getSelectedCount(), m.styles.SizeStyle.Render(formatSize(m.getSelectedSize())), m.sortOrder.Label())
 	b.WriteString("\n")
-	b.WriteString(m.styles.MutedStyle.Render("Next: press ") + m.styles.SelectedStyle.Render("Y") + m.styles.MutedStyle.Render(" to open delete confirmation") + "\n")
+	b.WriteString(m.styles.MutedStyle.Render("Next: press ") + m.styles.SelectedStyle.Render("y") + m.styles.MutedStyle.Render(" to open delete confirmation") + "\n")
 	b.WriteString(m.styles.Divider(60) + "\n")
 
 	return b.String()
@@ -284,7 +306,7 @@ func (m *Model) renderSectionLine(r *types.ScanResult, isCurrentSection bool, is
 	size := fmt.Sprintf("%*s", sizeWidth, formatSize(m.getEffectiveSize(r)))
 	count := fmt.Sprintf("%*s", countWidth, fmt.Sprintf("%d", r.TotalFileCount))
 
-	return fmt.Sprintf("%s%s %s %s %s %s", cursor, indicator, name, badge, m.styles.SizeStyle.Render(size), m.styles.MutedStyle.Render(count))
+	return fmt.Sprintf("%s%s %s %s %s %s", cursor, indicator, name, badge, size, m.styles.MutedStyle.Render(count))
 }
 
 func (m *Model) previewSectionColumnWidths() (int, int, int, int) {
@@ -372,11 +394,8 @@ func (m *Model) renderItemRow(opts itemRowOpts) string {
 	age := fmt.Sprintf("%*s", opts.ageWidth, utils.FormatAge(item.ModifiedAt))
 	if opts.isLocked || opts.isExcluded {
 		size = m.styles.MutedStyle.Render(size)
-		age = m.styles.MutedStyle.Render(age)
-	} else {
-		size = m.styles.SizeStyle.Render(size)
-		age = m.styles.MutedStyle.Render(age)
 	}
+	age = m.styles.MutedStyle.Render(age)
 
 	return fmt.Sprintf("%s%s%s %s %s %s\n", cursor, checkbox, icon, paddedName, size, age)
 }
@@ -427,11 +446,8 @@ func (m *Model) renderPreviewItemLine(catID string, item types.CleanableItem, is
 	age := fmt.Sprintf("%*s", ageWidth, utils.FormatAge(item.ModifiedAt))
 	if isLocked || isExcluded {
 		size = m.styles.MutedStyle.Render(size)
-		age = m.styles.MutedStyle.Render(age)
-	} else {
-		size = m.styles.SizeStyle.Render(size)
-		age = m.styles.MutedStyle.Render(age)
 	}
+	age = m.styles.MutedStyle.Render(age)
 
 	return fmt.Sprintf("%s%s %s %s %s %s", cursor, checkbox, icon, paddedPath, size, age)
 }
@@ -455,15 +471,20 @@ func (m *Model) viewPreview() string {
 	visible := m.availableLines(header, footer)
 
 	pathWidth, sizeWidth, ageWidth := m.previewColumnWidths()
+	pathWidth = max(pathWidth-len(previewItemIndent), 1)
 	filterQuery := m.currentFilterQuery()
 
-	bodyLines := make([]string, 0, 64)
+	// Lines render only when they are on screen: a target can hold thousands of items.
+	bodyLines := make([]func() string, 0, 64)
 	focusLine := -1
-	addLine := func(line string, focused bool) {
-		bodyLines = append(bodyLines, line)
+	addLazyLine := func(render func() string, focused bool) {
+		bodyLines = append(bodyLines, render)
 		if focused {
 			focusLine = len(bodyLines) - 1
 		}
+	}
+	addLine := func(line string, focused bool) {
+		addLazyLine(func() string { return line }, focused)
 	}
 
 	if m.filterState == FilterTyping {
@@ -503,7 +524,9 @@ func (m *Model) viewPreview() string {
 
 		for itemIdx, item := range items {
 			isCurrentItem := isCurrentSection && m.previewItemIndex == itemIdx
-			addLine("  "+m.renderPreviewItemLine(r.Category.ID, item, isCurrentItem, pathWidth, sizeWidth, ageWidth), isCurrentItem)
+			addLazyLine(func() string {
+				return previewItemIndent + m.renderPreviewItemLine(r.Category.ID, item, isCurrentItem, pathWidth, sizeWidth, ageWidth)
+			}, isCurrentItem)
 		}
 	}
 
@@ -521,7 +544,7 @@ func (m *Model) viewPreview() string {
 	var b strings.Builder
 	b.WriteString(header)
 	for i := start; i < end; i++ {
-		b.WriteString(bodyLines[i])
+		b.WriteString(bodyLines[i]())
 		b.WriteString("\n")
 	}
 	if len(bodyLines) > visible {
@@ -554,7 +577,8 @@ func (m *Model) drillDownFooter() string {
 	}
 
 	b.WriteString("\n\n")
-	b.WriteString(m.help.View(PreviewKeyMap))
+	k := PreviewKeyMap
+	b.WriteString(m.help.ShortHelpView([]key.Binding{k.Up, k.Enter, k.Open, k.Sort, k.Back, k.Help}))
 
 	return b.String()
 }
@@ -572,7 +596,9 @@ func (m *Model) viewDrillDown() string {
 	var b strings.Builder
 	b.WriteString(header)
 
-	if len(state.items) == 0 {
+	if state.readID != 0 {
+		b.WriteString(m.styles.MutedStyle.Render("Measuring contents...") + "\n")
+	} else if len(state.items) == 0 {
 		b.WriteString(m.styles.MutedStyle.Render("(empty)") + "\n")
 	} else {
 		// Sort items based on current sort order

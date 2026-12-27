@@ -104,3 +104,12 @@ func TestGetGroupStats_HandlesUnknownGroupID(t *testing.T) {
 	assert.Len(t, stats, 1)
 	assert.Equal(t, "unknown_group", stats[0].Name)
 }
+
+func TestViewList_NarrowTerminal_DoesNotPanic(t *testing.T) {
+	m := newTestModelWithResults()
+	for width := range 12 {
+		m.width, m.height = width, width
+
+		assert.NotPanics(t, func() { m.viewList() })
+	}
+}

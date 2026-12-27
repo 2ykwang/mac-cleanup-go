@@ -68,17 +68,18 @@ List view:
 Preview view:
 
 - `Up`/`Down` or `k`/`j`: move
-- `h`/`l`: previous/next category
+- `Tab`/`Shift+Tab`: next/previous category
+- `h`/`l`: collapse/expand category
 - `Space`: toggle exclude
 - `Enter`: drill into directory
 - `/`: search, `s`: sort, `o`: open in Finder
 - `a`: include all, `d`: exclude all
-- `y`: delete (confirm), `esc`: back
+- `y`: open the confirm view, `esc`: back
 
 Confirm view:
 
-- `y` or `Enter`: confirm
-- `n` or `esc`: cancel
+- `Left`/`Right` or `Tab`: choose a button (`Cancel` is the default)
+- `Enter`: run the chosen button, `esc`: cancel
 
 </details>
 

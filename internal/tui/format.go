@@ -20,6 +20,7 @@ const (
 	previewIconWidth = 2
 	// previewPrefixWidth: cursor(2) + checkbox(3) + space(1) + icon(2) + space(1)
 	previewPrefixWidth = 9
+	previewItemIndent  = "  "
 )
 
 func splitColumns(available int, weights, caps []int) []int {
@@ -160,8 +161,8 @@ func formatSize(bytes int64) string {
 
 // shortenPath truncates path to fit within maxWidth display columns.
 func shortenPath(path string, maxWidth int) string {
-	home, _ := filepath.Abs(utils.ExpandPath("~"))
-	if strings.HasPrefix(path, home) {
+	home, _ := filepath.Abs(utils.ExpandPath("~/"))
+	if strings.HasPrefix(path, home+"/") {
 		path = "~" + path[len(home):]
 	}
 	return truncateToWidth(path, maxWidth, true)

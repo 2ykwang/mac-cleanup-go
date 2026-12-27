@@ -218,15 +218,7 @@ func (m *Model) handlePreviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		// Drill down into directory (use visible items after filter/sort)
 		item := m.getCurrentPreviewItem()
 		if item != nil && item.IsDirectory {
-			items := m.readDirectory(item.Path)
-			if len(items) > 0 {
-				m.drillDownStack = append(m.drillDownStack, drillDownState{
-					path:   item.Path,
-					items:  items,
-					cursor: 0,
-					scroll: 0,
-				})
-			}
+			return m, m.openDirectory(item.Path)
 		}
 	case "y":
 		m.enterConfirm()
@@ -385,6 +377,8 @@ func (m *Model) setConfirmScroll(index int) {
 
 func (m *Model) handleDrillDownKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	state := &m.drillDownStack[len(m.drillDownStack)-1]
+	// The view renders the sorted order, so the cursor indexes into that order.
+	items := m.sortItems(state.items)
 
 	switch msg.String() {
 	case "?":
@@ -398,24 +392,15 @@ func (m *Model) handleDrillDownKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "down", "j":
 		m.setDrillCursor(state, state.cursor+1, len(state.items)-1)
 	case "enter":
-		if state.cursor < len(state.items) {
-			item := state.items[state.cursor]
-			if item.IsDirectory {
-				items := m.readDirectory(item.Path)
-				if len(items) > 0 {
-					m.drillDownStack = append(m.drillDownStack, drillDownState{
-						path:   item.Path,
-						items:  items,
-						cursor: 0,
-						scroll: 0,
-					})
-				}
+		if state.cursor < len(items) {
+			if item := items[state.cursor]; item.IsDirectory {
+				return m, m.openDirectory(item.Path)
 			}
 		}
 	case "o":
 		// Open in Finder
-		if state.cursor < len(state.items) {
-			path := state.items[state.cursor].Path
+		if state.cursor < len(items) {
+			path := items[state.cursor].Path
 			if err := utils.OpenInFinder(path); err != nil {
 				m.statusMessage = "Path not found"
 			} else {

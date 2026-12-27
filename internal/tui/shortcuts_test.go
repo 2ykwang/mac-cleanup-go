@@ -58,13 +58,14 @@ func TestListKeys_ShortHelp_ReturnsExpectedBindings(t *testing.T) {
 func TestPreviewKeys_ShortHelp_ReturnsExpectedBindings(t *testing.T) {
 	bindings := PreviewKeyMap.ShortHelp()
 
-	assert.Len(t, bindings, 6)
+	assert.Len(t, bindings, 7)
 	assert.Equal(t, "↑/k", bindings[0].Help().Key)
-	assert.Equal(t, "tab/]", bindings[1].Help().Key)
+	assert.Equal(t, "space", bindings[1].Help().Key)
 	assert.Equal(t, "enter", bindings[2].Help().Key)
-	assert.Equal(t, "o", bindings[3].Help().Key)
-	assert.Equal(t, "y", bindings[4].Help().Key)
-	assert.Equal(t, "?", bindings[5].Help().Key)
+	assert.Equal(t, "/", bindings[3].Help().Key)
+	assert.Equal(t, "s", bindings[4].Help().Key)
+	assert.Equal(t, "y", bindings[5].Help().Key)
+	assert.Equal(t, "?", bindings[6].Help().Key)
 }
 
 // ConfirmKeys tests

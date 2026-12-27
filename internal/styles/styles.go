@@ -79,14 +79,15 @@ func (s Styles) Divider(width int) string {
 	return s.DividerStyle.Render(strings.Repeat("─", width))
 }
 
+// SafetyDot gives each level its own shape so it reads without color.
 func (s Styles) SafetyDot(level types.SafetyLevel) string {
 	switch level {
 	case types.SafetyLevelSafe:
 		return s.SuccessStyle.Render("●")
 	case types.SafetyLevelModerate:
-		return s.WarningStyle.Render("●")
+		return s.WarningStyle.Render("○")
 	case types.SafetyLevelRisky:
-		return s.DangerStyle.Render("●")
+		return s.DangerStyle.Render("▲")
 	default:
 		return s.MutedStyle.Render("●")
 	}

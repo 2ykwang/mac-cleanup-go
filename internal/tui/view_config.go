@@ -339,7 +339,7 @@ func (m *ConfigModel) renderItemLine(index int, item configItem, width int) stri
 	if !item.scanned {
 		sizeText = m.styles.MutedStyle.Render(fmt.Sprintf("%*s", sizeWidth, "..."))
 	} else if item.size > 0 {
-		sizeText = m.styles.SizeStyle.Render(fmt.Sprintf("%*s", sizeWidth, formatSize(item.size)))
+		sizeText = fmt.Sprintf("%*s", sizeWidth, formatSize(item.size))
 	} else {
 		sizeText = m.styles.MutedStyle.Render(fmt.Sprintf("%*s", sizeWidth, "0 B"))
 	}

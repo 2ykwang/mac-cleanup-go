@@ -37,6 +37,10 @@ type (
 		scanID int
 		result *types.ScanResult
 	}
+	directoryReadMsg struct {
+		id    int
+		items []types.CleanableItem
+	}
 	cleanDoneMsg     struct{ report *types.Report }
 	cleanProgressMsg struct {
 		categoryName string
@@ -62,6 +66,7 @@ type scanErrorInfo struct {
 type drillDownState struct {
 	path   string
 	items  []types.CleanableItem
+	readID int // the read that will fill items, 0 once it has
 	cursor int
 	scroll int
 }

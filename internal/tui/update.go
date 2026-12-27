@@ -103,6 +103,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.scanID == m.scanID {
 			m.handleScanResult(msg.result)
 		}
+	case directoryReadMsg:
+		m.handleDirectoryRead(msg)
 	case cleanProgressMsg:
 		return m.handleCleanProgress(msg)
 	case progress.FrameMsg:

@@ -71,6 +71,7 @@ type previewState struct {
 	previewScroll    int
 	previewCollapsed map[string]bool
 	drillDownStack   []drillDownState
+	lastReadID       int
 	sortOrder        types.SortOrder
 	guideCategory    *types.Category
 	guidePathIndex   int

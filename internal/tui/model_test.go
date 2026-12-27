@@ -1970,7 +1970,9 @@ func TestHandlePreviewKey_EnterDrillsDownOnDirectory(t *testing.T) {
 	}
 	m.previewItemIndex = 0
 
-	m.handlePreviewKey(tea.KeyPressMsg{Code: tea.KeyEnter})
+	_, cmd := m.handlePreviewKey(tea.KeyPressMsg{Code: tea.KeyEnter})
+	require.NotNil(t, cmd)
+	m.Update(cmd())
 
 	require.Len(t, m.drillDownStack, 1)
 	assert.Equal(t, dir, m.drillDownStack[0].path)
@@ -2547,6 +2549,29 @@ func TestViewPreview_ClampsCurrentIndexWhenItemCountShrinks(t *testing.T) {
 	_ = m.viewPreview()
 
 	assert.Equal(t, 0, m.previewItemIndex)
+}
+
+func newTestBrowserDirs(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	for name, size := range map[string]int{"aaa": 1, "zzz": 100} {
+		require.NoError(t, os.Mkdir(filepath.Join(dir, name), 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name, "file"), make([]byte, size), 0o644))
+	}
+	return dir
+}
+
+func TestHandleDrillDownKey_EnterOpensHighlightedRow_WhenSortedByName(t *testing.T) {
+	dir := newTestBrowserDirs(t)
+	m := newTestModel()
+	m.view = ViewPreview
+	m.sortOrder = types.SortByName
+	m.drillDownStack = []drillDownState{{path: dir, items: m.readDirectory(dir)}}
+
+	m.handlePreviewKey(tea.KeyPressMsg{Code: tea.KeyEnter})
+
+	require.Len(t, m.drillDownStack, 2)
+	assert.Equal(t, filepath.Join(dir, "aaa"), m.drillDownStack[1].path)
 }
 
 func TestNewModel_UnreadableUserConfig_ShowsError(t *testing.T) {

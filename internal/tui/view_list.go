@@ -11,6 +11,12 @@ import (
 	"github.com/2ykwang/mac-cleanup-go/internal/utils"
 )
 
+const (
+	listDetailLines = 2
+	// minHeightForDetail keeps short terminals for rows instead of explanations.
+	minHeightForDetail = 20
+)
+
 // GroupStat represents aggregated size statistics for a group
 type GroupStat struct {
 	Name string
@@ -67,7 +73,7 @@ func (m *Model) formatGroupStats(stats []GroupStat) string {
 	for _, s := range stats {
 		parts = append(parts, fmt.Sprintf("%s: %s", s.Name, formatSize(s.Size)))
 	}
-	return m.styles.MutedStyle.Render(strings.Join(parts, "  "))
+	return m.styles.MutedStyle.Render(truncateToWidth(strings.Join(parts, "  "), m.width, false))
 }
 
 func (m *Model) pendingScanNames() string {
@@ -98,15 +104,6 @@ func (m *Model) listHeader(showSummary bool) string {
 
 	b.WriteString(m.styles.HeaderStyle.Render("Mac Cleanup"))
 	b.WriteString("\n")
-	if m.scanning {
-		fmt.Fprintf(&b, "%s Scanning...  %s\n",
-			m.spinner.View(),
-			m.styles.MutedStyle.Render(fmt.Sprintf("%d/%d", m.scanCompleted, m.scanTotal)))
-		if pending := m.pendingScanNames(); pending != "" {
-			b.WriteString(m.styles.MutedStyle.Render(fmt.Sprintf("  └ %s", pending)))
-			b.WriteString("\n")
-		}
-	}
 
 	// Update available notification
 	if m.updateAvailable && m.latestVersion != "" {
@@ -125,16 +122,18 @@ func (m *Model) listHeader(showSummary bool) string {
 		b.WriteString(m.styles.WarningStyle.Render("[!] Docker not responding: start Docker to include its cleanup"))
 		b.WriteString("\n")
 	}
-	b.WriteString("\n")
 
 	// Legend
-	fmt.Fprintf(&b, "%s Safe      %s\n",
-		m.styles.SuccessStyle.Render("●"), m.styles.MutedStyle.Render("Auto-regenerated caches"))
-	fmt.Fprintf(&b, "%s Moderate  %s\n",
-		m.styles.WarningStyle.Render("●"), m.styles.MutedStyle.Render("May need re-download or re-login"))
-	fmt.Fprintf(&b, "%s Risky     %s\n",
-		m.styles.DangerStyle.Render("●"), m.styles.MutedStyle.Render("May contain important data"))
-	b.WriteString("\n")
+	meaning := func(text string) string {
+		if m.width < 100 {
+			return ""
+		}
+		return m.styles.MutedStyle.Render(" " + text)
+	}
+	fmt.Fprintf(&b, "%s Safe%s   %s Moderate%s   %s Risky%s\n",
+		m.styles.SafetyDot(types.SafetyLevelSafe), meaning("auto-regenerated"),
+		m.styles.SafetyDot(types.SafetyLevelModerate), meaning("re-download or re-login"),
+		m.styles.SafetyDot(types.SafetyLevelRisky), meaning("may hold your data"))
 
 	// Summary
 	if showSummary {
@@ -146,17 +145,38 @@ func (m *Model) listHeader(showSummary bool) string {
 		b.WriteString(summary + "\n")
 	}
 
-	// Group statistics
-	if stats := m.getGroupStats(); len(stats) > 0 {
-		b.WriteString(m.formatGroupStats(stats) + "\n")
-	}
-
+	b.WriteString(m.listStatus() + "\n")
 	b.WriteString(m.styles.Divider(60) + "\n")
 
 	return b.String()
 }
 
-func (m *Model) listFooter(includeHelp bool) string {
+// listStatus is always one line, so the list doesn't jump when a scan ends.
+func (m *Model) listStatus() string {
+	if !m.scanning {
+		return m.formatGroupStats(m.getGroupStats())
+	}
+	line := fmt.Sprintf("Scanning...  %d/%d", m.scanCompleted, m.scanTotal)
+	if pending := m.pendingScanNames(); pending != "" {
+		line += "  " + pending
+	}
+	if m.width > 2 {
+		line = truncateToWidth(line, m.width-2, false)
+	}
+	return m.spinner.View() + " " + m.styles.MutedStyle.Render(line)
+}
+
+// listDetail explains the current row. Its height is fixed so moving the cursor
+// doesn't resize the list.
+func (m *Model) listDetail() string {
+	text := ""
+	if m.cursor < len(m.results) {
+		text = m.results[m.cursor].Category.Note
+	}
+	return m.styles.MutedStyle.Width(m.width).Height(listDetailLines).MaxHeight(listDetailLines).Render(text)
+}
+
+func (m *Model) listFooter() string {
 	var b strings.Builder
 
 	// Show scan warnings after scan completes
@@ -173,10 +193,10 @@ func (m *Model) listFooter(includeHelp bool) string {
 		}
 	}
 
-	if includeHelp {
-		b.WriteString("\n")
-		b.WriteString(m.help.View(ListKeyMap))
+	if m.height >= minHeightForDetail {
+		b.WriteString(m.listDetail() + "\n")
 	}
+	b.WriteString(m.help.View(ListKeyMap))
 
 	return b.String()
 }
@@ -196,30 +216,16 @@ func (m *Model) viewList() string {
 	}
 
 	header := m.listHeader(!showSidePanel)
-	showHelpInFooter := !showSidePanel
-	footer := m.listFooter(showHelpInFooter)
-	helpContent := ""
-	helpLines := 0
-	if !showHelpInFooter {
-		helpContent = m.help.View(ListKeyMap)
-		if helpContent != "" {
-			helpLines = countLines(helpContent) + 1
-		}
-	}
-	visible := m.visibleLines(header, footer, helpLines)
-	if visible < 16 {
+	footer := m.listFooter()
+	visible := m.visibleLines(header, footer, 0)
+	if showSidePanel && visible < 16 {
 		showSidePanel = false
-		showHelpInFooter = true
-		footer = m.listFooter(showHelpInFooter)
-		helpContent = ""
+		header = m.listHeader(true)
 		visible = m.visibleLines(header, footer, 0)
 	}
 
 	listContent := m.renderListBody(visible)
 	if showSidePanel {
-		if helpContent != "" {
-			listContent = strings.TrimRight(listContent, "\n") + "\n\n" + helpContent
-		}
 		sideContent := m.renderListSidePanel(sideWidth)
 		sideHeight := min(visible, lipgloss.Height(sideContent)+2)
 		if sideHeight < 1 {
@@ -248,10 +254,7 @@ func (m *Model) viewList() string {
 
 	var b strings.Builder
 	b.WriteString(header)
-	b.WriteString(listContent)
-	if listContent != "" && footer != "" {
-		b.WriteString("\n")
-	}
+	b.WriteString(strings.TrimRight(listContent, "\n") + "\n")
 	b.WriteString(footer)
 	return b.String()
 }
@@ -299,11 +302,8 @@ func (m *Model) renderListItem(idx int, r *types.ScanResult, nameWidth, sizeWidt
 
 	if isManual {
 		size = m.styles.MutedStyle.Render(size)
-		count = m.styles.MutedStyle.Render(count)
-	} else {
-		size = m.styles.SizeStyle.Render(size)
-		count = m.styles.MutedStyle.Render(count)
 	}
+	count = m.styles.MutedStyle.Render(count)
 
 	return fmt.Sprintf("%s%s %s %s %s %s\n",
 		cursor, checkbox, dot, name, size, count)
@@ -326,21 +326,17 @@ func (m *Model) renderListBody(visible int) string {
 		return b.String()
 	}
 
-	linesRemaining := visible
+	itemsVisible := visible
 	nameWidth, sizeWidth, countWidth := m.listColumnWidths()
 	if visible >= 2 {
+		itemsVisible--
 		colHeader := fmt.Sprintf("%*s%-*s %*s %*s",
 			listPrefixWidth, "",
 			nameWidth, "Name", sizeWidth, "Size", countWidth, "Count")
+		if len(m.results) > itemsVisible {
+			colHeader += fmt.Sprintf("  [%d/%d]", m.cursor+1, len(m.results))
+		}
 		b.WriteString(m.styles.MutedStyle.Render(colHeader) + "\n")
-		linesRemaining--
-	}
-
-	showPager := false
-	itemsVisible := linesRemaining
-	if len(m.results) > itemsVisible && itemsVisible > 0 {
-		showPager = true
-		itemsVisible--
 	}
 
 	if itemsVisible > 0 {
@@ -355,9 +351,6 @@ func (m *Model) renderListBody(visible int) string {
 		}
 	}
 
-	if showPager {
-		b.WriteString(m.styles.MutedStyle.Render(fmt.Sprintf("\n  [%d/%d]", m.cursor+1, len(m.results))))
-	}
 	return b.String()
 }
 
@@ -409,7 +402,7 @@ func (m *Model) renderSelectedMiniList(width int) string {
 		name := truncateToWidth(r.Category.Name, nameWidth, false)
 		name = padToWidth(name, nameWidth)
 		dot := m.styles.SafetyDot(r.Category.Safety)
-		fmt.Fprintf(&b, "%s %s %s\n", dot, name, m.styles.SizeStyle.Render(sizeStr))
+		fmt.Fprintf(&b, "%s %s %s\n", dot, name, sizeStr)
 	}
 
 	if len(selected) > limit {

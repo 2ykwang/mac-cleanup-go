@@ -57,7 +57,7 @@ type PreviewKeys struct {
 }
 
 func (k PreviewKeys) ShortHelp() []key.Binding {
-	return []key.Binding{k.Up, k.NextSection, k.Enter, k.Open, k.Delete, k.Help}
+	return []key.Binding{k.Up, k.Select, k.Enter, k.Search, k.Sort, k.Delete, k.Help}
 }
 
 func (k PreviewKeys) FullHelp() [][]key.Binding { return nil }
