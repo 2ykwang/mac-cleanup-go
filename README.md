@@ -1,204 +1,102 @@
 <div align="center">
   <h1>mac-cleanup-go</h1>
-  <p>Preview-first TUI and CLI for cleaning macOS caches, logs, and temporary files.</p>
+  <p>Review and clean macOS caches and leftover files from the terminal.</p>
+  <p>
+    <a href="https://github.com/2ykwang/mac-cleanup-go/releases"><img src="https://img.shields.io/github/v/release/2ykwang/mac-cleanup-go" alt="GitHub Release"></a>
+    <a href="https://github.com/2ykwang/mac-cleanup-go/actions/workflows/test.yml"><img src="https://github.com/2ykwang/mac-cleanup-go/actions/workflows/test.yml/badge.svg" alt="CI"></a>
+  </p>
+  <p><a href="README.md">English</a> | <a href="assets/README_KO.md">한국어</a></p>
 </div>
-
-<p align="center">
-  <a href="https://github.com/2ykwang/mac-cleanup-go/releases"><img src="https://img.shields.io/github/v/release/2ykwang/mac-cleanup-go" alt="GitHub Release"></a>
-  <a href="https://pkg.go.dev/github.com/2ykwang/mac-cleanup-go"><img src="https://pkg.go.dev/badge/github.com/2ykwang/mac-cleanup-go.svg" alt="Go Reference"></a>
-  <a href="https://goreportcard.com/report/github.com/2ykwang/mac-cleanup-go"><img src="https://goreportcard.com/badge/github.com/2ykwang/mac-cleanup-go" alt="Go Report Card"></a>
-  <a href="https://github.com/2ykwang/mac-cleanup-go/actions/workflows/test.yml"><img src="https://github.com/2ykwang/mac-cleanup-go/actions/workflows/test.yml/badge.svg" alt="CI"></a>
-  <a href="https://codecov.io/gh/2ykwang/mac-cleanup-go"><img src="https://codecov.io/gh/2ykwang/mac-cleanup-go/graph/badge.svg?token=ecH3KP0piI" alt="codecov"/></a>
-  <a href="https://golangci-lint.run/"><img src="https://img.shields.io/badge/linted%20by-golangci--lint-brightgreen" alt="golangci-lint"></a>
-</p>
-
-<p align="center">
-  <a href="README.md">English</a> | <a href="assets/README_KO.md">한국어</a>
-</p>
-
-## Overview
-
-- Select items that take up space and delete them yourself.
-- By default, items go to Trash; only Trash, Shell History Residue, Docker and Docker Volumes delete permanently.
-- Risky categories are unselected by default; even when selected, items are auto-excluded. (Include them in Preview to delete.)
-- Manual categories show guides only.
-- Scope: caches/logs/temp and selected app data (no system optimization or uninstaller).
-
-![demo](assets/result_view.png)
-
-
-## Quick Start
-
-**1) Install**
 
 ```bash
 brew install mac-cleanup-go
-```
-
-Or download the archive from [GitHub Releases](https://github.com/2ykwang/mac-cleanup-go/releases).
-
-**2) Optional: Full Disk Access (needed for Trash/restricted locations)**
-System Settings -> Privacy & Security -> Full Disk Access -> add Terminal
-
-**3) Run**
-
-```bash
 mac-cleanup
 ```
 
-Tip: Use Enter to preview, then y to proceed with deletion. Press ? to see key bindings.
-
 ![demo](assets/demo.gif)
 
-- Update: `brew upgrade mac-cleanup-go` or `mac-cleanup update`.
-- Uninstall: `brew uninstall mac-cleanup-go`.
-- Debug: `mac-cleanup --debug` saves log to `~/.config/mac-cleanup-go/debug.log`.
+## What it cleans
+
+| Group | Targets |
+| --- | --- |
+| **Development** | Xcode, Docker, Homebrew, npm, pnpm, pip, uv, Go, Gradle, Hugging Face |
+| **Editors & AI** | JetBrains, VS Code, Cursor, old Claude Code and Codex releases |
+| **Browsers** | Chrome, Safari, Firefox, Edge, Arc, Dia |
+| **Apps** | Slack, Discord, Spotify, Notion, Figma |
+| **System** | Trash, logs, app caches, old downloads |
+
+Run `mac-cleanup targets` to see the full list.
+
+## Usage
+
+1. Press `Space` to select targets.
+2. Press `Enter` to preview, and `Space` to exclude items you want to keep.
+3. Press `y` and confirm to clean.
+
+> [!NOTE]
+> To clean restricted locations such as Trash, add your terminal under `System Settings > Privacy & Security > Full Disk Access`.
 
 <details>
-<summary><strong>Key bindings</strong></summary>
+<summary><strong>Update and debug</strong></summary>
 
-List view:
-
-- `Up`/`Down` or `k`/`j`: move
-- `Space`: select category
-- `a`: select all, `d`: deselect all
-- `Enter` or `p`: preview selection
-- `?`: help, `q`: quit
-
-Preview view:
-
-- `Up`/`Down` or `k`/`j`: move
-- `Tab`/`Shift+Tab`: next/previous category
-- `h`/`l`: collapse/expand category
-- `Space`: toggle exclude
-- `Enter`: drill into directory
-- `/`: search, `s`: sort, `o`: open in Finder
-- `a`: include all, `d`: exclude all
-- `y`: open the confirm view, `esc`: back
-
-Confirm view:
-
-- `Left`/`Right` or `Tab`: choose a button (`Cancel` is the default)
-- `Enter`: run the chosen button, `esc`: cancel
+- Update: `mac-cleanup update` or `brew upgrade mac-cleanup-go`
+- Debug mode: `mac-cleanup --debug` (writes logs to `~/.config/mac-cleanup-go/debug.log`)
 
 </details>
 
-## CLI mode
+## Safety levels
 
-Scan and clean without the TUI. `targets`, `scan`, and `clean` take target IDs; `--json` gives machine-readable output.
+![list view](assets/list_view.png)
+
+| Level | Meaning |
+| --- | --- |
+| **● Safe** | Auto-regenerated caches and logs |
+| **○ Moderate** | May require re-downloading or signing back in |
+| **▲ Risky** | May contain user data; excluded by default |
+
+> [!IMPORTANT]
+> Items are moved to Trash by default. Only a few targets, such as Trash, Docker, and Docker Volumes, are deleted permanently and are marked in the confirmation screen.
+
+## CLI
 
 ```bash
-mac-cleanup scan                            # Sizes per target (read-only)
-mac-cleanup scan system-cache --items       # Largest items in one target
-mac-cleanup clean npm go-build --dry-run    # Preview exactly what will be cleaned
-mac-cleanup clean npm go-build              # Clean (asks to confirm; --yes skips)
+mac-cleanup scan                            # Show size per target (read-only)
+mac-cleanup clean npm go-build --dry-run    # Preview what will be cleaned
+mac-cleanup clean npm go-build              # Clean after confirmation
 ```
-
-- `mac-cleanup targets` lists every target ID without scanning.
-- `mac-cleanup select` saves targets for `mac-cleanup clean --selected`.
-- Risky targets are only cleaned item by item with `--item <path>`.
-- `homebrew` moves only the scanned download cache to Trash. Installed formula versions are kept, and `--item` accepts the scanned cache root.
-- Exit codes: `0` ok, `1` error, `2` usage error or confirmation needed, `3` some items failed.
-- Run `mac-cleanup help <command>` for all flags.
 
 <details>
-<summary><strong>Example output</strong></summary>
+<summary><strong>Options</strong></summary>
 
-**1) Select targets**
-
-```
-$ mac-cleanup select
-
-Select cleanup targets                  ● safe  ○ moderate
-─────────────────────────────────────────────────────────
-        Name                                      Size
-  [ ] ● Trash                                      0 B
-  [✓] ○ App Caches                              3.2 GB
-  [✓] ○ System Logs                           259.7 MB
-▸ [✓] ● Go Build Cache                        845.0 MB
-  [✓] ○ Docker                                  2.8 GB
-  [✓] ● Homebrew Cache                          1.5 GB
-  [ ] ● Chrome Cache                               0 B
-─────────────────────────────────────────────────────────
-Selected: 5
-↑/↓ Move  space Select  s Save  ? Help  q Cancel
-```
-
-**2) Preview / Clean**
-
-```
-$ mac-cleanup clean --selected --dry-run
-
-Dry Run Report
---------------
-Mode: Dry Run
-
-Summary                             Highlights
-To Trash: 5.8 GB                    1. App Caches - 3.2 GB (523 items)
-To delete permanently: 2.8 GB       2. Docker - 2.8 GB (12 items)
-                                    3. Homebrew Cache - 1.5 GB (1 items)
-
-Details
-STATUS  CATEGORY              ITEMS        SIZE
-OK      App Caches              523      3.2 GB
-OK      Docker                   12      2.8 GB
-OK      Homebrew Cache            1      1.5 GB
-OK      Go Build Cache           89    845.0 MB
-OK      System Logs              67    259.7 MB
-```
+- `scan <id> --items`: List items in a target by size (top 20 by default, `--limit 0` for all).
+- `--older-than 30d`: Scan or clean only items last modified over 30 days ago.
+- `clean --item <path>`: Clean a specific item. Required for Risky targets.
+- `select`: Save default targets to clean later with `clean --selected`.
+- `--json`: Output results as JSON.
 
 </details>
 
-## Use with AI agents
+## AI agent integration
 
-mac-cleanup ships an [Agent Skill](https://agentskills.io) that teaches coding agents (Claude Code, Codex, Copilot, ...) the scan → preview → approve → clean workflow. Agents can read it with `mac-cleanup skill` without installing it.
-
-To install the latest skill from the repository:
+mac-cleanup-go includes an [Agent Skill](https://agentskills.io) for coding agents like Claude Code and Codex.
 
 ```bash
 npx skills add 2ykwang/mac-cleanup-go --skill mac-cleanup -g
 ```
 
-Or save the copy bundled with your installed version:
+> "Show me what caches I can clean up on my Mac."
+
+The skill has the agent preview what will be deleted and wait for your approval before cleaning.
+
+<details>
+<summary><strong>Install without npx</strong></summary>
 
 ```bash
 mkdir -p ~/.claude/skills/mac-cleanup
 mac-cleanup skill > ~/.claude/skills/mac-cleanup/SKILL.md
 ```
 
-Agents use `--json` output and never clean without `--yes`, which the skill only allows after you approve a dry run.
-
-Try prompts like:
-
-> Find what's using disk space in my development caches. Show me the largest cleanup candidates and what each one contains.
-
-> Clean my npm and Go build caches.
-
-> Find and clean up caches on my Mac.
-
-## How it works & safety
-
-- Scans known cache/log/temp paths across apps and tools in parallel.
-- Lets you preview items and exclude what you want to keep.
-- Labels targets by impact level (safe, moderate, risky, manual).
-- SIP-protected paths are excluded from scan/cleanup.
-- Built-in scans for Homebrew, Docker, old downloads, stale project build caches, and old Claude Code/Codex releases (command output, last-modified time, or the active release).
-
-## Impact levels
-
-- safe: auto-regenerated caches/logs.
-- moderate: may require re-download or re-login.
-- risky: user data possible; items start excluded.
-- manual: no automatic deletion; shows an app guide only.
-
-## Targets (as of v1.7.0)
-
-- Total targets: 202.
-- Groups: System 14, Browsers 15, Development 71, Applications 97, Storage 5.
-- Cleanup methods: trash 192, permanent 2, builtin 6, manual 2.
-- Builtins: homebrew, docker, old-downloads, project-cache, claude-code-versions, codex-daemon-releases.
-- Manual: telegram, kakaotalk (no automatic deletion; surfaces large data like chat caches).
-- Counts are release-based and may change over time.
+</details>
 
 ## Alternatives
 
